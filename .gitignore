@@ -1,0 +1,5 @@
+.env
+data/
+/laundry
+*.test
+.DS_Store

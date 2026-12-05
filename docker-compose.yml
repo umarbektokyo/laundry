@@ -1,0 +1,13 @@
+services:
+  laundry:
+    build: .
+    image: laundry:latest
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - laundry-data:/data
+
+volumes:
+  laundry-data:

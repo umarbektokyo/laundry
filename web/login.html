@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#232323">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/favicon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/icons/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Laundry">
+<title>Laundry · Log in</title>
+<style>
+:root { --window: #232323; --field: #1e1e1e; --text: #e6e6e6; --muted: #888; --faint: #555; --blue: #4b76c2; --value: #7ab0e0; --red: #c44235;
+  --sunken: inset 0 1px 3px rgba(0,0,0,.4); --h: 28px; }
+@media (pointer: coarse) { :root { --h: 40px; } }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--window); color: var(--text);
+  font: 12px/1.4 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+.modal { width: 320px; max-width: 100%; background: #3a3a3a; border-radius: 8px; overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0,0,0,.5), 0 0 0 1px var(--faint); }
+.modal-header { display: flex; align-items: center; gap: 7px; padding: 7px 10px; background: #444; border-bottom: 1px solid #333; font-size: 12.5px; font-weight: 500; }
+.modal-header svg { color: var(--value); }
+.modal-body { padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+label { font-size: 11px; color: #aaa; }
+.pw { display: flex; align-items: center; height: var(--h); background: var(--field); border-radius: 5px; box-shadow: var(--sunken); }
+.pw:focus-within { box-shadow: var(--sunken), 0 0 0 1px var(--blue); }
+.pw input { flex: 1; min-width: 0; height: 100%; padding: 0 9px; background: none; border: none; outline: none; }
+.eye { width: var(--h); height: 100%; display: grid; place-items: center; background: none; border: none; color: #777; cursor: pointer; }
+.eye:hover { color: #ccc; }
+.error { color: #e06a5c; font-size: 11px; min-height: 15px; }
+.bw { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h); margin-top: 6px; border: none; border-radius: 6px; cursor: pointer;
+  background: var(--blue); color: #fff; font-weight: 500; box-shadow: 0 1px 0 0 #2a2a2a, inset 0 1px 0 0 #6b96e2; }
+.bw:hover { background: #5683d0; }
+.bw:disabled { opacity: .5; cursor: default; }
+.note { color: var(--muted); font-size: 10.5px; margin-top: 4px; }
+.shake { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }
+@media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+</style>
+</head>
+<body>
+<form class="modal" id="form" method="post" action="/login">
+  <div class="modal-header">
+    <svg width="16" height="16" viewBox="0 0 16 16"><rect x="2.5" y="1.5" width="11" height="13" rx="1.5" fill="none" stroke="currentColor"/><circle cx="8" cy="9" r="3.2" fill="none" stroke="currentColor"/><path d="M4.5 4h2" stroke="currentColor"/></svg>
+    Laundry
+  </div>
+  <div class="modal-body">
+    <!-- lets password managers remember this login -->
+    <input type="text" name="username" value="laundry" autocomplete="username" hidden>
+    <label for="password">Password</label>
+    <div class="pw">
+      <input type="password" id="password" name="password" autocomplete="current-password" autofocus required>
+      <button type="button" class="eye" id="eye" aria-label="Show password" title="Show password">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+    <div class="error" id="error" role="alert"></div>
+    <button class="bw" id="go" type="submit">Log in</button>
+    <div class="note">This device then stays logged in as long as you open the page at least every 90 days. To skip typing on a phone, open <b>Preferences › This page</b> on a logged-in device and use <b>Log in another device</b>.</div>
+  </div>
+</form>
+<script>
+const q = new URLSearchParams(location.search);
+const err = document.getElementById('error');
+if (q.get('e') === 'wrong') err.textContent = 'Wrong password. Try again.';
+if (q.get('e') === 'link') err.textContent = 'That login link was already used or has expired. Make a new one, or type the password.';
+if (q.get('e') === 'locked') err.textContent = `Too many tries. Wait ${q.get('wait') || 30} seconds.`;
+if (q.get('e')) { document.getElementById('form').classList.add('shake'); history.replaceState(null, '', '/login'); }
+const pw = document.getElementById('password'), eye = document.getElementById('eye');
+eye.onclick = () => { const show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; eye.title = show ? 'Hide password' : 'Show password'; eye.setAttribute('aria-label', eye.title); pw.focus(); };
+pw.oninput = () => { err.textContent = ''; };
+document.getElementById('form').onsubmit = () => { const b = document.getElementById('go'); b.disabled = true; b.textContent = 'Logging in…'; };
+</script>
+</body>
+</html>

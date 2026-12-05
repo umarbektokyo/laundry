@@ -1,0 +1,1032 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#303030">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/favicon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/icons/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Laundry">
+<title>Laundry</title>
+<style>
+/* Blender-style editor: a view (the week grid) on the left, property panels on the right. */
+:root {
+  --window: #232323; --region: #303030; --area: #282828; --header: #383838; --line: #1a1a1a;
+  --field: #1e1e1e; --text: #e6e6e6; --muted: #888; --faint: #555;
+  --blue: #4b76c2; --value: #7ab0e0; --green: #59b35c; --amber: #d4a84b; --red: #c44235;
+  --sunken: inset 0 1px 3px rgba(0,0,0,.4);
+  --h: 22px; /* control height; raised on touch screens (Fitts) */
+}
+@media (pointer: coarse) { :root { --h: 34px; } }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; overflow: hidden; background: var(--window); color: var(--text);
+  font: 12px/1.35 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+::selection { background: #4772b3; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--faint); border-radius: 3px; }
+button, input { font: inherit; color: inherit; }
+svg { display: block; flex-shrink: 0; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 1px solid var(--blue); outline-offset: 1px; }
+
+/* buttons */
+.bw { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: var(--h); padding: 0 9px;
+  background: #545454; border: none; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  box-shadow: 0 1px 0 0 #2a2a2a, inset 0 1px 0 0 #666; }
+.bw:hover:not(:disabled) { background: #606060; }
+.bw:active:not(:disabled) { background: #4a4a4a; box-shadow: 0 1px 0 0 #2a2a2a, inset 0 1px 2px rgba(0,0,0,.3); }
+.bw.active, .bw.primary { background: var(--blue); color: #fff; box-shadow: 0 1px 0 0 #2a2a2a, inset 0 1px 0 0 #6b96e2; }
+.bw.active:hover:not(:disabled), .bw.primary:hover:not(:disabled) { background: #5683d0; }
+.bw.danger:hover:not(:disabled), .bw.armed { background: #8a3a3a !important; box-shadow: 0 1px 0 0 #2a2a2a, inset 0 1px 0 0 #a55; }
+.bw:disabled { opacity: .3; cursor: default; }
+.bw.sq { width: var(--h); padding: 0; }
+.bw.wide { width: 100%; }
+.bw kbd { font: 10px 'Space Mono', ui-monospace, monospace; color: rgba(255,255,255,.55); }
+.seg { display: flex; }
+.seg .bw { border-radius: 0; }
+.seg .bw:first-child { border-radius: 6px 0 0 6px; }
+.seg .bw:last-child { border-radius: 0 6px 6px 0; }
+.seg .bw + .bw { margin-left: 1px; }
+.seg.fill .bw { flex: 1; padding: 0 2px; }
+
+/* header + status bar */
+.header { display: flex; align-items: center; gap: 6px; height: calc(var(--h) + 8px); padding: 0 6px; background: var(--region); border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.sep { width: 1px; height: 14px; background: #444; margin: 0 2px; flex-shrink: 0; }
+.title { display: flex; align-items: center; gap: 6px; font-weight: 500; color: #ddd; padding: 0 4px; }
+.title svg { color: var(--value); }
+.path { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+.path b { color: #ddd; font-weight: 400; }
+.path i { color: var(--faint); font-style: normal; margin: 0 4px; }
+.balance { display: inline-flex; align-items: center; gap: 6px; height: var(--h); padding: 0 9px; border-radius: 6px; background: var(--field); box-shadow: var(--sunken);
+  color: var(--value); font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
+.balance small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .3px; }
+.balance.low { color: var(--amber); } .balance.empty { color: #e06a5c; }
+.balance:hover { box-shadow: var(--sunken), 0 0 0 1px #444; }
+.warn { display: flex; gap: 6px; align-items: flex-start; padding: 6px 8px; border-radius: 5px; background: #3d3221; color: var(--amber); font-size: 11px; }
+.warn.bad { background: #3a1e1a; color: #e06a5c; }
+.statusbar { display: flex; align-items: center; gap: 8px; min-height: 22px; padding: 0 8px; background: #2b2b2b; border-top: 1px solid var(--line); flex-shrink: 0; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.statusbar .msg { flex: 1; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.statusbar .msg.ok { color: var(--green); } .statusbar .msg.bad { color: #e06a5c; }
+.statusbar a { color: var(--value); cursor: pointer; text-decoration: underline; }
+.statusbar .right { display: flex; gap: 10px; }
+.statusbar .sync { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 5px; margin-right: -5px; background: none; border: none; border-radius: 4px; color: inherit; cursor: pointer; }
+.statusbar .sync:hover { background: #3a3a3a; color: var(--text); }
+.statusbar .sync.busy svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .statusbar .sync.busy svg { animation: none; } }
+.statusbar .right b { color: var(--value); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* layout */
+.editor { flex: 1; display: flex; min-height: 0; }
+.area { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--area); }
+.handle { width: 3px; background: var(--line); flex-shrink: 0; }
+.npanel { width: 300px; background: var(--region); overflow-y: auto; flex-shrink: 0; }
+
+/* the week grid: hours down, days across */
+.sheet { flex: 1; overflow: auto; position: relative; }
+.wk { display: grid; grid-template-columns: 52px repeat(var(--days), minmax(84px, 1fr)); min-width: max-content; }
+.wk > .colh { position: sticky; top: 0; z-index: 2; height: 34px; display: flex; flex-direction: column; justify-content: center; padding: 0 8px;
+  background: #323232; border-bottom: 1px solid var(--field); border-left: 1px solid #2a2a2a; }
+.wk > .colh:first-child { left: 0; z-index: 3; border-left: 0; }
+.colh .d { font-weight: 500; color: #ddd; display: flex; align-items: center; gap: 4px; }
+.colh .s { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; }
+.colh.locked .s { color: var(--amber); }
+.colh.today .d { color: var(--value); }
+.rowh { position: sticky; left: 0; z-index: 1; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px;
+  color: #777; font-size: 10.5px; font-variant-numeric: tabular-nums; background: var(--area); border-right: 1px solid #2a2a2a; }
+.rowh.now { color: var(--value); }
+.cell { position: relative; display: flex; align-items: center; gap: 6px; height: calc(var(--h) + 2px); padding: 0 8px; cursor: pointer; user-select: none;
+  border-left: 1px solid #2a2a2a; color: #999; font-size: 11px; font-variant-numeric: tabular-nums; background: none; border-top: 0; border-right: 0; border-bottom: 0; text-align: left; }
+.cell.odd { background: #2c2c2c; }
+.cell:hover { background: #353535; }
+.cell .lamp { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex-shrink: 0; }
+.cell.free { color: #cfe8d0; } .cell.free .lamp { background: var(--green); }
+.cell.taken { color: #5f5f5f; }
+.cell.mine { color: #fff; } .cell.mine .lamp { background: var(--value); }
+.cell.mine, .cell.mine:hover { background: #2d4567; }
+.cell.past { color: #444 !important; } .cell.past .lamp { background: #3a3a3a !important; }
+.cell.locked .lamp { display: none; }
+.cell.locked { color: #6d6249; background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255,255,255,.025) 6px 12px); }
+.cell.sel { box-shadow: inset 0 0 0 1px var(--blue), inset 0 0 0 2px rgba(75,118,194,.35); background: #264b78 !important; color: #fff; }
+.cell .pin { position: absolute; right: 6px; color: var(--amber); }
+.cell.loading { color: transparent; } .cell.loading .lamp { background: #333; }
+.sheet-msg { padding: 24px; color: var(--faint); text-align: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 10px; border-top: 1px solid var(--line); background: #2b2b2b; color: var(--muted); font-size: 10.5px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend .sw { width: 10px; height: 10px; border-radius: 2px; }
+
+/* panels */
+.bp { border-bottom: 1px solid #222; }
+.bp > summary { display: flex; align-items: center; gap: 5px; padding: 5px 8px; background: var(--header); border-top: 1px solid #444; border-bottom: 1px solid #2a2a2a;
+  color: #ccc; font-weight: 500; cursor: pointer; list-style: none; user-select: none; }
+.bp > summary::-webkit-details-marker { display: none; }
+.bp > summary:hover { background: #404040; }
+.bp > summary .disc { color: #999; transition: transform .12s; }
+.bp[open] > summary .disc { transform: rotate(90deg); }
+.bp > summary .ic { color: #999; }
+.bp > summary .cnt { margin-left: auto; color: #777; font-weight: 400; font-size: 11px; }
+.bp-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 7px; }
+.props { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 4px 10px; align-items: baseline; }
+.props dt { color: var(--muted); font-size: 11px; }
+.props dd { color: #ccc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.props dd.num { color: var(--value); font-variant-numeric: tabular-nums; }
+.note { color: var(--muted); font-size: 11px; }
+.label { font-size: 10px; color: #777; text-transform: uppercase; letter-spacing: .4px; margin-top: 2px; }
+.badge { display: inline-block; font-size: 9.5px; padding: 1px 6px; border-radius: 3px; background: #3a3a3a; color: #aaa; text-transform: uppercase; letter-spacing: .3px; font-weight: 500; }
+.badge.free { background: #1a2e22; color: var(--green); }
+.badge.mine { background: #22324a; color: var(--value); }
+.badge.locked, .badge.wish { background: #3d3221; color: var(--amber); }
+.badge.taken { background: #3a1e1a; color: #e06a5c; }
+.stack { display: flex; flex-direction: column; gap: 4px; }
+
+/* lists inside panels */
+.li { display: grid; grid-template-columns: 16px minmax(0,1fr) auto; gap: 7px; align-items: center; padding: 3px 0; border-bottom: 1px solid #2a2a2a; min-height: calc(var(--h) + 4px); }
+.li:last-child { border-bottom: 0; }
+.li .t { overflow: hidden; }
+.li .t div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li .t small { color: #777; font-size: 10.5px; }
+.li .ic { color: #999; }
+.li.off .t { opacity: .45; }
+.li .acts { display: flex; gap: 3px; }
+.empty { color: var(--faint); padding: 4px 0; }
+
+/* checkbox, Blender-style */
+.chk { appearance: none; width: 14px; height: 14px; border-radius: 3px; background: #545454; box-shadow: inset 0 1px 0 0 #666; cursor: pointer; display: grid; place-content: center; margin: 0; }
+.chk:checked { background: var(--blue); box-shadow: inset 0 1px 0 0 #6b96e2; }
+.chk:checked::after { content: ''; width: 7px; height: 4px; border: solid #fff; border-width: 0 0 2px 2px; transform: rotate(-45deg) translate(1px, -1px); }
+
+/* hour picker */
+.hours { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
+.hours .bw { position: relative; padding: 0; border-radius: 4px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.hours .bw sup { position: absolute; top: 0; right: 3px; font-size: 8.5px; color: #cfe0ff; }
+.field { width: 100%; height: var(--h); padding: 0 8px; background: var(--field); border: none; border-radius: 5px; outline: none; box-shadow: var(--sunken); color-scheme: dark; }
+.field:focus { box-shadow: var(--sunken), 0 0 0 1px var(--blue); }
+
+.log { display: flex; flex-direction: column; max-height: 18rem; overflow-y: auto; }
+.ev { display: grid; grid-template-columns: 62px 1fr; gap: 8px; padding: 2px 0; border-bottom: 1px solid #2a2a2a; font-size: 11px; }
+.ev .when { color: #666; font-variant-numeric: tabular-nums; }
+.ev .what { color: #aaa; overflow-wrap: anywhere; }
+.ev.bad .what { color: #e06a5c; } .ev.good .what { color: #9fd3a1; }
+
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 11px; color: #999; }
+.keys kbd { font: 10px 'Space Mono', ui-monospace, monospace; background: #3a3a3a; border-radius: 3px; padding: 1px 5px; color: #ccc; justify-self: start; }
+
+/* preferences window (Blender: Edit > Preferences) */
+.backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.55); }
+.prefs { display: flex; flex-direction: column; width: 760px; max-width: 100%; height: min(640px, 100%); background: var(--region); border-radius: 8px; overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0,0,0,.5), 0 0 0 1px var(--faint); }
+.prefs-header { display: flex; align-items: center; gap: 7px; padding: 5px 6px 5px 10px; background: #444; border-bottom: 1px solid #333; font-weight: 500; }
+.prefs-header svg { color: #aaa; }
+.prefs-header .bw { margin-left: auto; }
+.prefs-main { flex: 1; display: flex; min-height: 0; }
+.prefs-nav { width: 170px; flex-shrink: 0; padding: 6px; background: #2b2b2b; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.prefs-nav button { display: flex; align-items: center; gap: 7px; height: var(--h); padding: 0 8px; background: none; border: none; border-radius: 5px; color: #bbb; cursor: pointer; text-align: left; }
+.prefs-nav button:hover { background: #353535; }
+.prefs-nav button.active { background: var(--blue); color: #fff; }
+.prefs-nav .dot { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.prefs-body { flex: 1; overflow-y: auto; padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 12px; }
+.prefs-body h3 { font-size: 13px; font-weight: 500; color: #ddd; }
+.pref { display: grid; grid-template-columns: 150px minmax(0, 1fr) 22px; gap: 3px 10px; align-items: center; }
+.pref > label { color: #aaa; text-align: right; font-size: 11.5px; }
+.pref .ctl { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.pref .ctl .field { flex: 1; min-width: 0; }
+.pref .help, .pref .err, .pref .meta { grid-column: 2 / 3; font-size: 10.5px; }
+.pref .help { color: #777; }
+.pref .err { color: #e06a5c; }
+.pref .meta { color: #666; display: flex; gap: 6px; align-items: center; }
+.pref.dirty > label { color: var(--amber); }
+.pref.dirty .field { box-shadow: var(--sunken), 0 0 0 1px rgba(212,168,75,.55); }
+.pref.bad .field { box-shadow: var(--sunken), 0 0 0 1px var(--red); }
+.src { font-size: 9px; padding: 0 5px; border-radius: 3px; text-transform: uppercase; letter-spacing: .3px; background: #3a3a3a; color: #999; }
+.src.app { background: #22324a; color: var(--value); }
+.src.env { background: #2e3a2b; color: #9fd3a1; }
+.field.mono { font-family: 'Space Mono', ui-monospace, monospace; font-size: 11px; }
+.prefs-foot { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #2b2b2b; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.prefs-foot .state { flex: 1; color: var(--muted); font-size: 11px; min-width: 140px; }
+.prefs-foot .state.dirty { color: var(--amber); }
+.prefs-foot .state.bad { color: #e06a5c; }
+.prefs-foot .state.ok { color: var(--green); }
+.prefs-foot .cur { width: 190px; }
+.sysrow { display: grid; grid-template-columns: 150px 1fr; gap: 10px; font-size: 11px; }
+.sysrow b { color: #aaa; font-weight: 400; text-align: right; font-family: 'Space Mono', ui-monospace, monospace; font-size: 10.5px; }
+.sysrow span { color: #ccc; overflow-wrap: anywhere; }
+.sysrow small { display: block; color: #666; }
+.callout { padding: 8px 10px; border-radius: 6px; background: #2b2b2b; color: #999; font-size: 11px; line-height: 1.5; }
+.callout b { color: #ccc; font-weight: 500; }
+@media (max-width: 760px) {
+  .backdrop { padding: 0; }
+  .prefs { height: 100%; border-radius: 0; }
+  .prefs-main { flex-direction: column; }
+  .prefs-nav { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .prefs-nav button { flex-shrink: 0; }
+  .pref { grid-template-columns: minmax(0,1fr) 22px; }
+  .pref > label { text-align: left; grid-column: 1 / -1; }
+  .pref .help, .pref .err, .pref .meta { grid-column: 1 / 2; }
+  .sysrow { grid-template-columns: 1fr; gap: 0; } .sysrow b { text-align: left; }
+  .prefs-foot .cur { flex: 1; width: auto; }
+}
+
+/* phones: grid on top, panels below */
+@media (max-width: 760px) {
+  body { overflow: auto; height: auto; }
+  .path, .wide-only { display: none; }
+  .editor { flex-direction: column; }
+  .handle { width: auto; height: 3px; }
+  .npanel { width: auto; }
+  .area { height: 62vh; }
+  .wk { grid-template-columns: 44px repeat(var(--days), minmax(72px, 1fr)); }
+}
+.acct { display: flex; gap: 9px; align-items: flex-start; padding: 8px 10px; border-radius: 6px; background: #2b2b2b; box-shadow: 0 0 0 1px #3d3d3d; }
+.acct > i { flex: none; width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; background: #777; }
+.acct.ok > i { background: #5fb85f; box-shadow: 0 0 6px #5fb85f88; } .acct.bad > i { background: var(--red); } .acct.idle > i { background: var(--blue); }
+.acct b { display: block; font-weight: 500; } .acct small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+.acct-hint { display: block; color: var(--muted); font-size: 10.5px; margin: 6px 2px 4px; }
+.qrbox { width: 360px; max-width: 100%; padding: 18px 18px 14px; background: #3a3a3a; border-radius: 10px; box-shadow: 0 8px 32px rgba(0,0,0,.5), 0 0 0 1px var(--faint); display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.qrcode { width: 100%; aspect-ratio: 1; background: #fff; border-radius: 8px; display: grid; place-items: center; color: #333; overflow: hidden; }
+.qrcode svg { width: 100%; height: 100%; display: block; }
+.qrbox p { color: #bbb; font-size: 12px; } .qrbox .qrmeta { color: var(--muted); font-size: 10.5px; } .qrbox .qrmeta a { color: var(--value); }
+.qrbox .bw { width: 100%; justify-content: center; margin-top: 4px; }
+@media (max-width: 600px) { .qrbox { width: 100%; height: 100%; border-radius: 0; justify-content: center; } }
+.linkbox { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.linkbox .field { flex: 1; min-width: 200px; }
+.linkbox small { flex-basis: 100%; color: var(--muted); font-size: 10.5px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-washer" viewBox="0 0 16 16"><rect x="2.5" y="1.5" width="11" height="13" rx="1.5" fill="none" stroke="currentColor"/><circle cx="8" cy="9" r="3.2" fill="none" stroke="currentColor"/><path d="M4.5 4h2" stroke="currentColor"/></symbol>
+  <symbol id="i-dryer" viewBox="0 0 16 16"><rect x="2.5" y="1.5" width="11" height="13" rx="1.5" fill="none" stroke="currentColor"/><path d="M6 7.2c1-.8 3-.8 4 0M6 9.5c1-.8 3-.8 4 0M6 11.8c1-.8 3-.8 4 0" fill="none" stroke="currentColor"/><path d="M4.5 4h2" stroke="currentColor"/></symbol>
+  <symbol id="i-disc" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1" fill="none" stroke="currentColor"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M4.5 2h7v12L8 11l-3.5 3z" fill="currentColor"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="1" fill="none" stroke="currentColor"/><path d="M2 6.5h12M5 1.5v3M11 1.5v3" stroke="currentColor"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 16 16"><path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z" fill="none" stroke="currentColor" stroke-linejoin="round"/></symbol>
+  <symbol id="i-list" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10" stroke="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-cursor" viewBox="0 0 16 16"><path d="M4 2.5v10l3-2.5 2 4 1.5-.7-2-4H12z" fill="none" stroke="currentColor" stroke-linejoin="round"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 16 16"><path d="M6.5 2.5h-3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3M10 5l3 3-3 3M13 8H6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 16 16"><path d="M3.5 8a4.5 4.5 0 1 0 1.3-3.2M3.5 2.5v2.8h2.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3zM6.5 13.5a1.5 1.5 0 0 0 3 0" fill="none" stroke="currentColor" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.8" fill="none" stroke="currentColor"/><path d="M2.5 14c.8-3 3-4.2 5.5-4.2s4.7 1.2 5.5 4.2" fill="none" stroke="currentColor"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor"/><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-linecap="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 1.5l5 2v4c0 3.2-2.2 5.6-5 7-2.8-1.4-5-3.8-5-7v-4z" fill="none" stroke="currentColor" stroke-linejoin="round"/></symbol>
+  <symbol id="i-server" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="4.5" rx="1" fill="none" stroke="currentColor"/><rect x="2" y="9" width="12" height="4.5" rx="1" fill="none" stroke="currentColor"/><path d="M4.5 4.75h1M4.5 11.25h1" stroke="currentColor"/></symbol>
+  <symbol id="i-key" viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="13" height="8" rx="1.5" fill="none" stroke="currentColor"/><path d="M4 7h1M7 7h1M10 7h2M5 10h6" stroke="currentColor"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 16 16"><path d="M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4z" fill="none" stroke="currentColor"/><path d="M4 4h1v1H4zM11 4h1v1h-1zM4 11h1v1H4zM9 9h2v2H9zM11 11h2v2h-2zM13 9h1v1h-1zM9 13h1v1H9z" fill="currentColor"/></symbol>
+</svg>
+
+<header class="header">
+  <div class="title"><svg width="16" height="16"><use href="#i-washer"/></svg>Laundry</div>
+  <div class="sep"></div>
+  <div class="seg" role="radiogroup" aria-label="Machine">
+    <button class="bw" data-m="washer" title="Washing machines (W)"><svg width="14" height="14"><use href="#i-washer"/></svg>Washer</button>
+    <button class="bw" data-m="dryer" title="Dryers (D)"><svg width="14" height="14"><use href="#i-dryer"/></svg>Dryer</button>
+  </div>
+  <div class="path" id="path"></div>
+  <a class="balance" id="balance" hidden target="_blank" rel="noopener" href="https://duwo.multiposs.nl/"><small>Balance</small><span id="balanceVal"></span></a>
+  <span class="badge locked" id="demoBadge" hidden title="Running against a fake laundry site">demo</span>
+  <button class="bw" id="qrBtn" title="Access code for the laundry room and machines (Q)"><svg width="14" height="14"><use href="#i-qr"/></svg><span class="wide-only">Access code</span></button>
+  <button class="bw sq" id="prefsBtn" title="Preferences (,)"><svg width="14" height="14"><use href="#i-gear"/></svg></button>
+</header>
+
+<div class="editor">
+  <section class="area" aria-label="Week grid">
+    <div class="sheet" id="sheet"><div class="sheet-msg">Loading…</div></div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--green)"></i>free</span>
+      <span><i class="sw" style="background:#2d4567;box-shadow:inset 0 0 0 1px var(--value)"></i>yours</span>
+      <span><i class="sw" style="background:#3a3a3a"></i>taken</span>
+      <span><svg width="10" height="10" style="color:var(--amber)"><use href="#i-pin"/></svg>bot will try</span>
+      <span><svg width="10" height="10" style="color:var(--amber)"><use href="#i-lock"/></svg>opens at midnight</span>
+    </div>
+  </section>
+  <div class="handle"></div>
+  <aside class="npanel">
+    <details class="bp" open>
+      <summary><svg class="disc" width="10" height="10"><use href="#i-disc"/></svg><svg class="ic" width="14" height="14"><use href="#i-cursor"/></svg>Slot</summary>
+      <div class="bp-body" id="slotPanel"></div>
+    </details>
+    <details class="bp" open>
+      <summary><svg class="disc" width="10" height="10"><use href="#i-disc"/></svg><svg class="ic" width="14" height="14"><use href="#i-cal"/></svg>My bookings<span class="cnt" id="bookCnt"></span></summary>
+      <div class="bp-body" id="bookPanel"><div class="empty">Loading…</div></div>
+    </details>
+    <details class="bp" open>
+      <summary><svg class="disc" width="10" height="10"><use href="#i-disc"/></svg><svg class="ic" width="14" height="14"><use href="#i-bolt"/></svg>Auto-book<span class="cnt" id="wishCnt"></span></summary>
+      <div class="bp-body">
+        <div class="stack" id="wishList"></div>
+        <button class="bw wide" id="newWishBtn"><svg width="12" height="12"><use href="#i-plus"/></svg>New rule</button>
+        <div class="stack" id="wishForm" hidden>
+          <div class="label">Machine</div>
+          <div class="seg fill" id="fMachine"></div>
+          <div class="label">When</div>
+          <div class="seg fill" id="fRepeat"></div>
+          <div class="seg fill" id="fDays"></div>
+          <input type="date" class="field" id="fDate" hidden>
+          <div class="label">Hours <span style="text-transform:none;letter-spacing:0">— click in order of preference</span></div>
+          <div class="hours" id="fHours"></div>
+          <div class="note" id="fSummary"></div>
+          <div class="seg fill"><button class="bw" id="fCancel">Cancel</button><button class="bw primary" id="fSave">Add rule</button></div>
+        </div>
+      </div>
+    </details>
+    <details class="bp">
+      <summary><svg class="disc" width="10" height="10"><use href="#i-disc"/></svg><svg class="ic" width="14" height="14"><use href="#i-list"/></svg>Activity</summary>
+      <div class="bp-body"><div class="log" id="log"></div></div>
+    </details>
+    <details class="bp wide-only">
+      <summary><svg class="disc" width="10" height="10"><use href="#i-disc"/></svg><svg class="ic" width="14" height="14"><use href="#i-key"/></svg>Shortcuts</summary>
+      <div class="bp-body"><div class="keys">
+        <kbd>← ↑ → ↓</kbd><span>move selection</span>
+        <kbd>Enter</kbd><span>do the main action for the slot</span>
+        <kbd>W</kbd> <span>washers</span>
+        <kbd>D</kbd> <span>dryers</span>
+        <kbd>R</kbd> <span>refresh</span>
+        <kbd>Q</kbd> <span>access code</span>
+        <kbd>Esc</kbd><span>clear selection</span>
+        <kbd>,</kbd> <span>preferences</span>
+        <kbd>⌘S</kbd><span>save preferences</span>
+      </div></div>
+    </details>
+  </aside>
+</div>
+
+<footer class="statusbar">
+  <div class="msg" id="msg">Ready</div>
+  <div class="right"><span id="sbBot"></span><button class="sync" id="refreshBtn" title="Refresh now (R). It also refreshes every minute on its own."><svg width="11" height="11"><use href="#i-refresh"/></svg><span id="sbSync">sync</span></button></div>
+</footer>
+
+<div class="backdrop" id="qr" hidden>
+  <div class="qrbox" role="dialog" aria-modal="true" aria-label="Access code">
+    <div class="qrcode" id="qrCode"><div class="sheet-msg">Loading…</div></div>
+    <p>Hold this up to the scanner at the laundry room or machine.</p>
+    <p class="qrmeta"><span id="qrFetched"></span> · <a href="#" id="qrRefetch" title="Read the code from the laundry site again. This logs a phone out of the site.">Reload from site</a></p>
+    <button class="bw" id="qrClose">Done</button>
+  </div>
+</div>
+
+<div class="backdrop" id="prefs" hidden>
+  <div class="prefs" role="dialog" aria-modal="true" aria-labelledby="prefsTitle">
+    <div class="prefs-header"><svg width="14" height="14"><use href="#i-gear"/></svg><span id="prefsTitle">Preferences</span>
+      <button class="bw sq" id="prefsClose" title="Close (Esc)"><svg width="12" height="12"><use href="#i-x"/></svg></button></div>
+    <div class="prefs-main">
+      <nav class="prefs-nav" id="prefsNav"></nav>
+      <div class="prefs-body" id="prefsBody"></div>
+    </div>
+    <div class="prefs-foot">
+      <span class="state" id="prefsState">No changes</span>
+      <input type="password" class="field cur" id="prefsCur" placeholder="Current page password" autocomplete="current-password" hidden>
+      <button class="bw" id="prefsRevert" disabled>Revert</button>
+      <button class="bw primary" id="prefsSave" disabled>Save <kbd>⌘S</kbd></button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const icon = (name, s = 14) => `<svg width="${s}" height="${s}"><use href="#i-${name}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MNAME = { washer: 'Washer', dryer: 'Dryer' };
+
+const st = {
+  status: null, machine: localStorage.machine || 'washer',
+  grid: { washer: {}, dryer: {} },     // machine -> date -> {open, slots, error}
+  sel: null,                            // {date, hour}
+  bookings: [], balance: null, wishes: [], log: [],
+  lastSync: null,
+};
+const dateOf = (iso) => new Date(iso + 'T12:00');
+const dayLabel = (iso, i) => i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : dateOf(iso).toLocaleDateString(undefined, { weekday: 'long' });
+const shortDate = (iso) => dateOf(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const columns = () => {
+  if (!st.status) return [];
+  const c = [...st.status.days];
+  if (!c.includes(st.status.nextOpenDay)) c.push(st.status.nextOpenDay);
+  return c;
+};
+const isLocked = (iso) => st.status && iso === st.status.nextOpenDay && !st.status.days.includes(iso);
+const isPast = (iso, h) => iso === st.status.days[0] && h < new Date().getHours();
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (r.status === 401) { location.href = '/login'; throw new Error('Logged out'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+/* ---------- status bar: Blender-style reports, with undo ---------- */
+let msgTimer;
+function report(text, kind = '', action) {
+  const m = $('msg'); m.className = 'msg ' + kind; m.textContent = text;
+  if (action) { const a = el('a', '', esc(action.label)); a.onclick = () => { action.fn(); report('…'); }; m.append(' ', a); }
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { m.className = 'msg'; m.textContent = hint(); }, action ? 12000 : 6000);
+}
+const hint = () => matchMedia('(pointer: coarse)').matches ? 'Tap an hour to see what you can do with it' : 'Click an hour · ←↑→↓ move · Enter act · W/D switch machine';
+
+function countdown(t) {
+  const s = Math.max(0, (new Date(t) - Date.now()) / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? `${h}h ${pad(m)}m` : m ? `${m}m` : `${Math.floor(s)}s`;
+}
+function renderStatusbar() {
+  if (!st.status) return;
+  $('sbBot').innerHTML = st.status.sniping
+    ? `<span style="color:var(--amber)">● booking window open — bot is working</span>`
+    : `next day opens in <b>${countdown(st.status.nextOpen)}</b>`;
+  $('sbSync').textContent = st.lastSync ? `synced ${st.lastSync.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : 'sync';
+}
+
+/* ---------- header ---------- */
+function renderHeader() {
+  document.querySelectorAll('[data-m]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.m === st.machine);
+    b.setAttribute('aria-checked', b.dataset.m === st.machine);
+  });
+  const sel = st.sel ? `<i>›</i><b>${shortDate(st.sel.date)}</b><i>›</i><b>${pad(st.sel.hour)}:00</b>` : '';
+  $('path').innerHTML = `DUWO<i>›</i><b>${st.machine === 'washer' ? 'Washing machines' : 'Dryers'}</b>${sel}`;
+}
+
+/* ---------- the grid ---------- */
+function wishHits(machine, iso, hour) {
+  return st.wishes.filter((w) => w.enabled && w.machine === machine && w.hours.includes(hour) &&
+    (w.date ? w.date === iso : w.days.includes(dateOf(iso).getDay())));
+}
+function slotAt(iso, hour) {
+  const g = st.grid[st.machine][iso];
+  if (isLocked(iso)) return { state: 'locked', hour };
+  if (!g) return { state: 'loading', hour };
+  if (g.error || !g.open) return { state: 'unknown', hour };
+  return g.slots.find((s) => s.hour === hour) || { state: 'unknown', hour };
+}
+function renderGrid() {
+  const cols = columns();
+  const sheet = $('sheet');
+  if (!cols.length) return;
+  const errs = cols.map((d) => st.grid[st.machine][d]?.error).filter(Boolean);
+  const wk = el('div', 'wk'); wk.style.setProperty('--days', cols.length); wk.setAttribute('role', 'grid');
+  wk.append(el('div', 'colh', '<span class="s">hour</span>'));
+  cols.forEach((iso, i) => {
+    const locked = isLocked(iso);
+    const h = el('div', 'colh' + (locked ? ' locked' : '') + (i === 0 ? ' today' : ''));
+    h.innerHTML = `<span class="d">${locked ? icon('lock', 11) : ''}${esc(dayLabel(iso, i))}</span>
+      <span class="s">${locked ? 'opens in ' + countdown(st.status.nextOpen) : esc(shortDate(iso))}</span>`;
+    wk.append(h);
+  });
+  const nowH = new Date().getHours();
+  for (let h = 0; h < 24; h++) {
+    wk.append(el('div', 'rowh' + (h === nowH ? ' now' : ''), `${pad(h)}:00`));
+    cols.forEach((iso) => {
+      const s = slotAt(iso, h);
+      const past = isPast(iso, h) && s.state !== 'mine';
+      const c = el('button', `cell ${s.state}${h % 2 ? ' odd' : ''}${past ? ' past' : ''}`);
+      c.dataset.date = iso; c.dataset.hour = h; c.setAttribute('role', 'gridcell');
+      const label = past ? '—' : { free: `${s.available} free`, mine: 'Yours', taken: 'taken', locked: '', loading: '·', unknown: '' }[s.state] ?? '';
+      c.innerHTML = `<span class="lamp"></span><span>${label}</span>`;
+      if (wishHits(st.machine, iso, h).length && s.state !== 'mine') c.innerHTML += `<span class="pin" title="An auto-book rule will try this hour">${icon('pin', 10)}</span>`;
+      c.setAttribute('aria-label', `${shortDate(iso)} ${pad(h)}:00 ${s.state}`);
+      if (st.sel && st.sel.date === iso && st.sel.hour === h) c.classList.add('sel');
+      c.onclick = () => select(iso, h);
+      wk.append(c);
+    });
+  }
+  const keep = sheet.scrollTop;
+  sheet.replaceChildren(wk);
+  if (errs.length) sheet.prepend(el('div', 'sheet-msg', '⚠ ' + esc(errs[0])));
+  sheet.scrollTop = keep;
+}
+function scrollToNow() {
+  const r = $('sheet').querySelector(`.rowh.now`);
+  if (r) $('sheet').scrollTop = Math.max(0, r.offsetTop - 60);
+}
+
+function select(date, hour, scroll) {
+  st.sel = date ? { date, hour } : null;
+  renderGrid(); renderHeader(); renderSlotPanel();
+  if (scroll) $('sheet').querySelector('.cell.sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/* ---------- Slot panel: one obvious action per state ---------- */
+let primaryAction = null;
+function renderSlotPanel() {
+  const p = $('slotPanel'); primaryAction = null;
+  if (!st.sel) { p.innerHTML = `<div class="note">Pick an hour in the grid to book it, cancel it, or have the bot grab it for you.</div>`; return; }
+  const { date, hour } = st.sel;
+  const s = slotAt(date, hour);
+  const past = isPast(date, hour) && s.state !== 'mine';
+  const hits = wishHits(st.machine, date, hour);
+  const stateBadge = past ? '<span class="badge">past</span>' : {
+    free: '<span class="badge free">free</span>', mine: '<span class="badge mine">yours</span>',
+    taken: '<span class="badge taken">taken</span>', locked: '<span class="badge locked">not open yet</span>',
+  }[s.state] || '<span class="badge">unknown</span>';
+  p.innerHTML = `<dl class="props">
+      <dt>Day</dt><dd>${esc(dateOf(date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}</dd>
+      <dt>Time</dt><dd class="num">${pad(hour)}:00 – ${pad(hour)}:59</dd>
+      <dt>Machine</dt><dd>${MNAME[st.machine]}</dd>
+      <dt>State</dt><dd>${stateBadge}${hits.length ? ' <span class="badge wish">auto-book</span>' : ''}</dd>
+      ${s.state === 'free' ? `<dt>Free</dt><dd class="num">${s.available} machine${s.available === 1 ? '' : 's'}</dd>` : ''}
+      ${s.price ? `<dt>Price</dt><dd class="num">€ ${esc(s.price)} <span class="note">paid at the machine</span></dd>` : ''}
+    </dl>`;
+  const acts = el('div', 'stack');
+  const btn = (label, cls, fn, kbd) => {
+    const b = el('button', 'bw wide ' + (cls || ''), label + (kbd ? ` <kbd>${kbd}</kbd>` : ''));
+    b.onclick = fn; acts.append(b); return b;
+  };
+  const weekly = () => addWish({ machine: st.machine, days: [dateOf(date).getDay()], hours: [hour] },
+    `every ${DAYS[dateOf(date).getDay()]} at ${pad(hour)}:00`);
+  const once = () => addWish({ machine: st.machine, date, hours: [hour] }, `${shortDate(date)} ${pad(hour)}:00`);
+
+  const priceC = s.price ? Math.round(parseFloat(s.price.replace(',', '.')) * 100) : (st.machine === 'washer' ? 200 : 100);
+  if (!past && st.balance != null && ['free', 'locked', 'taken'].includes(s.state) && st.balance < priceC) {
+    acts.append(el('div', 'warn bad', `Balance ${euro(st.balance)} is less than the ${euro(priceC)} this costs — the machine won't start. Top up first.`));
+  }
+  if (past) {
+    acts.append(el('div', 'note', 'This hour has already started.'));
+  } else if (s.state === 'free') {
+    primaryAction = () => book(date, hour);
+    btn('Book this slot', 'primary', primaryAction, '↵');
+    if (!hits.length) btn(`Auto-book every ${DAYS[dateOf(date).getDay()]} at ${pad(hour)}:00`, '', weekly);
+  } else if (s.state === 'mine') {
+    const b = btn('Cancel booking', 'danger', () => armed(b, () => cancel(s.resNr, date, hour)), '↵');
+    primaryAction = () => b.click();
+  } else if (s.state === 'taken') {
+    acts.append(el('div', 'note', 'Someone has this one. The bot can grab it if they cancel; it checks every few minutes.'));
+    if (!hits.length) { primaryAction = once; btn('Watch for a cancellation', 'primary', once, '↵'); }
+    if (!hits.some((w) => !w.date)) btn(`Auto-book every ${DAYS[dateOf(date).getDay()]} at ${pad(hour)}:00`, '', weekly);
+  } else if (s.state === 'locked') {
+    acts.append(el('div', 'note', `Booking for this day opens at midnight (in ${countdown(st.status.nextOpen)}). The bot will be there the moment it does.`));
+    if (!hits.length) { primaryAction = once; btn('Book it when it opens', 'primary', once, '↵'); }
+    btn(`Every ${DAYS[dateOf(date).getDay()]} at ${pad(hour)}:00`, '', weekly);
+  }
+  hits.forEach((w) => {
+    const row = el('div', 'note', `${icon('pin', 10)}`); row.style.cssText = 'display:flex;gap:6px;align-items:center;color:var(--amber)';
+    row.innerHTML += `<span style="flex:1">Rule: ${esc(wishText(w))}</span>`;
+    const x = el('button', 'bw sq', icon('x', 12)); x.title = 'Remove this rule';
+    x.onclick = () => deleteWish(w);
+    row.append(x); acts.append(row);
+  });
+  p.append(acts);
+}
+
+/* destructive actions need a second click instead of a modal dialog */
+function armed(button, fn) {
+  if (button.classList.contains('armed')) { fn(); return; }
+  const old = button.innerHTML;
+  button.classList.add('armed'); button.innerHTML = 'Click again to confirm';
+  setTimeout(() => { button.classList.remove('armed'); button.innerHTML = old; }, 3000);
+}
+
+/* ---------- actions ---------- */
+async function book(date, hour, machine = st.machine) {
+  report(`Booking ${MNAME[machine]} ${shortDate(date)} ${pad(hour)}:00…`);
+  try {
+    const r = await api('/api/book', { method: 'POST', body: JSON.stringify({ machine, date, hour }) });
+    report(`Booked ${MNAME[machine]} · ${shortDate(date)} ${pad(hour)}:00`, 'ok', { label: 'Undo', fn: () => cancel(r.resNr, date, hour, machine, true) });
+  } catch (e) { report(`Couldn't book: ${e.message}`, 'bad'); }
+  await Promise.all([loadDay(machine, date), loadBookings()]); loadLog();
+}
+async function cancel(resNr, date, hour, machine = st.machine, undo) {
+  try {
+    await api('/api/cancel', { method: 'POST', body: JSON.stringify({ id: resNr }) });
+    report(undo ? 'Undone — booking cancelled' : `Cancelled ${shortDate(date)} ${pad(hour)}:00`, 'ok',
+      undo || !date ? null : { label: 'Book again', fn: () => book(date, hour, machine) });
+  } catch (e) { report(`Couldn't cancel: ${e.message}`, 'bad'); }
+  await Promise.all([date ? loadDay(machine, date) : loadGrid(), loadBookings()]); loadLog();
+}
+async function addWish(body, what) {
+  try {
+    const w = await api('/api/wishes', { method: 'POST', body: JSON.stringify(body) });
+    report(`Auto-book rule added: ${MNAME[body.machine]} ${what}`, 'ok', { label: 'Undo', fn: () => deleteWish(w, true) });
+  } catch (e) { report(e.message, 'bad'); }
+  await loadWishes();
+}
+async function deleteWish(w, quiet) {
+  await api(`/api/wishes/${w.id}`, { method: 'DELETE' });
+  if (!quiet) report(`Rule removed: ${MNAME[w.machine]} ${wishText(w)}`, '', { label: 'Undo', fn: () => addWish({ machine: w.machine, days: w.days, date: w.date, hours: w.hours }, wishText(w)) });
+  await loadWishes();
+}
+
+/* ---------- balance ---------- */
+const WASH = 200; // cents; a wash is the dearer of the two
+const euro = (c) => '€ ' + (c / 100).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function renderBalance() {
+  const b = $('balance');
+  if (st.balance == null) { b.hidden = true; return; }
+  b.hidden = false;
+  $('balanceVal').textContent = euro(st.balance);
+  const washes = Math.floor(st.balance / WASH);
+  b.className = 'balance' + (st.balance < WASH ? ' empty' : washes < 3 ? ' low' : '');
+  b.title = st.balance < WASH ? 'Not enough credit for a wash — top up on the laundry site'
+    : `Enough for ${washes} wash${washes === 1 ? '' : 'es'}. Paid when the machine starts, not when you book. Click to top up on the laundry site.`;
+}
+
+/* ---------- bookings ---------- */
+function renderBookings() {
+  const p = $('bookPanel'); p.replaceChildren();
+  $('bookCnt').textContent = st.bookings.length || '';
+  if (!st.bookings.length) { p.append(el('div', 'empty', 'No upcoming bookings.')); return; }
+  st.bookings.forEach((b) => {
+    const m = /dry/i.test(b.machine) ? 'dryer' : 'washer';
+    const li = el('div', 'li');
+    li.innerHTML = `<span class="ic">${icon(m)}</span><div class="t"><div>${esc(shortDate(b.date))} · <span style="color:var(--value)">${esc(b.start)}–${esc(b.end)}</span></div><small>${MNAME[m]} · ${esc(b.place)}</small></div>`;
+    const acts = el('div', 'acts');
+    if (b.status === 'BookingReady') {
+      const show = el('button', 'bw sq', icon('cursor', 12)); show.title = 'Show in grid';
+      show.onclick = () => { st.machine = m; localStorage.machine = m; renderHeader(); select(b.date, +b.start.slice(0, 2), true); };
+      const x = el('button', 'bw sq danger', icon('x', 12)); x.title = 'Cancel booking';
+      x.onclick = () => armed(x, () => cancel(b.id, b.date, +b.start.slice(0, 2), m));
+      acts.append(show, x);
+    } else acts.innerHTML = '<span class="badge free">in use</span>';
+    li.append(acts); p.append(li);
+  });
+}
+
+/* ---------- wishes ---------- */
+function wishText(w) {
+  const when = w.date ? shortDate(w.date) : w.days.length === 7 ? 'every day' : 'every ' + [...w.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => DAYS[d]).join(', ');
+  return `${when} · ${w.hours.map((h) => pad(h) + ':00').join(' › ')}`;
+}
+function renderWishes() {
+  const l = $('wishList'); l.replaceChildren();
+  $('wishCnt').textContent = st.wishes.filter((w) => w.enabled).length || '';
+  if (!st.wishes.length) { l.append(el('div', 'empty', 'No rules yet. Pick an hour in the grid, or add one here.')); return; }
+  st.wishes.forEach((w) => {
+    const li = el('div', 'li' + (w.enabled ? '' : ' off'));
+    const cb = el('input', 'chk'); cb.type = 'checkbox'; cb.checked = w.enabled; cb.title = w.enabled ? 'On — click to pause' : 'Paused — click to turn on';
+    cb.onchange = async () => { await api(`/api/wishes/${w.id}/toggle`, { method: 'POST' }); report(`Rule ${cb.checked ? 'on' : 'paused'}`); loadWishes(); };
+    const got = Object.entries(w.done || {}).sort().slice(-1).map(([d, v]) => `last: ${shortDate(d)} ${v.split(' ')[0]}`)[0] || (w.enabled ? 'waiting' : 'paused');
+    const t = el('div', 't', `<div>${icon(w.machine, 11).replace('<svg', '<svg style="display:inline;vertical-align:-1px;margin-right:4px;color:#999"')}${esc(wishText(w))}</div><small>${esc(got)}</small>`);
+    const x = el('button', 'bw sq danger', icon('x', 12)); x.title = 'Delete rule';
+    x.onclick = () => deleteWish(w);
+    const acts = el('div', 'acts'); acts.append(x);
+    li.append(cb, t, acts); l.append(li);
+  });
+}
+
+const form = { machine: 'washer', weekly: true, days: [6, 0], hours: [] };
+function renderForm() {
+  const seg = (box, items, on, pick) => {
+    box.replaceChildren(...items.map(([v, label]) => {
+      const b = el('button', 'bw' + (on(v) ? ' active' : ''), label); b.onclick = () => { pick(v); renderForm(); }; return b;
+    }));
+  };
+  seg($('fMachine'), [['washer', icon('washer', 12) + 'Washer'], ['dryer', icon('dryer', 12) + 'Dryer']], (v) => v === form.machine, (v) => form.machine = v);
+  seg($('fRepeat'), [[true, 'Every week'], [false, 'One date']], (v) => v === form.weekly, (v) => form.weekly = v);
+  seg($('fDays'), [1, 2, 3, 4, 5, 6, 0].map((d) => [d, DAYS[d].slice(0, 2)]), (d) => form.days.includes(d),
+    (d) => form.days = form.days.includes(d) ? form.days.filter((x) => x !== d) : [...form.days, d]);
+  $('fDays').hidden = !form.weekly; $('fDate').hidden = form.weekly;
+  const hb = $('fHours'); hb.replaceChildren();
+  for (let h = 0; h < 24; h++) {
+    const i = form.hours.indexOf(h);
+    const b = el('button', 'bw' + (i >= 0 ? ' active' : ''), pad(h) + (i >= 0 ? `<sup>${i + 1}</sup>` : ''));
+    b.title = i >= 0 ? `Choice #${i + 1} — click to remove` : `Add ${pad(h)}:00`;
+    b.onclick = () => { form.hours = i >= 0 ? form.hours.filter((x) => x !== h) : [...form.hours, h]; renderForm(); };
+    hb.append(b);
+  }
+  const ok = form.hours.length && (form.weekly ? form.days.length : $('fDate').value);
+  $('fSave').disabled = !ok;
+  $('fSummary').textContent = ok ? `Will try ${form.hours.map((h) => pad(h) + ':00').join(', then ')} — ${form.weekly ? 'every ' + [1, 2, 3, 4, 5, 6, 0].filter((d) => form.days.includes(d)).map((d) => DAYS[d]).join(', ') : shortDate($('fDate').value)}.`
+    : form.hours.length ? 'Pick at least one day.' : 'Pick at least one hour.';
+}
+$('newWishBtn').onclick = () => { $('wishForm').hidden = false; $('newWishBtn').hidden = true; form.machine = st.machine; renderForm(); };
+$('fCancel').onclick = () => { $('wishForm').hidden = true; $('newWishBtn').hidden = false; };
+$('fDate').oninput = renderForm;
+$('fSave').onclick = async () => {
+  const body = { machine: form.machine, hours: form.hours };
+  if (form.weekly) body.days = form.days; else body.date = $('fDate').value;
+  await addWish(body, wishText({ ...body, days: body.days || [] }));
+  form.hours = []; $('fCancel').click();
+};
+
+/* ---------- log ---------- */
+function renderLog() {
+  const l = $('log');
+  if (!st.log.length) { l.innerHTML = '<div class="empty">Nothing yet.</div>'; return; }
+  l.replaceChildren(...st.log.map((e) => {
+    const t = new Date(e.time);
+    const kind = /^(✅)/.test(e.msg) ? ' good' : /^(⚠️|❌|😕|⌛)/.test(e.msg) ? ' bad' : '';
+    return el('div', 'ev' + kind, `<span class="when">${t.toLocaleDateString(undefined, { weekday: 'short' })} ${pad(t.getHours())}:${pad(t.getMinutes())}</span><span class="what">${esc(e.msg.replace(/^\S+\s/, ''))}</span>`);
+  }));
+}
+
+/* ---------- loading ---------- */
+async function loadStatus() {
+  st.status = await api('/api/status');
+  $('demoBadge').hidden = !st.status.demo;
+  renderStatusbar();
+}
+async function loadDay(machine, iso) {
+  if (isLocked(iso)) return;
+  try { st.grid[machine][iso] = await api(`/api/slots?machine=${machine}&date=${iso}`); }
+  catch (e) { st.grid[machine][iso] = { error: e.message }; }
+  if (machine === st.machine) { renderGrid(); renderSlotPanel(); }
+}
+async function loadGrid(machine = st.machine) {
+  await Promise.all(st.status.days.map((d) => loadDay(machine, d)));
+  st.lastSync = new Date(); renderStatusbar();
+}
+async function loadBookings() {
+  try {
+    const a = await api('/api/account');
+    st.bookings = a.bookings || []; st.balance = a.hasBalance ? a.balanceCents : null;
+  } catch (e) { st.bookings = []; report(e.message, 'bad'); }
+  renderBookings(); renderBalance(); renderSlotPanel();
+}
+async function loadWishes() { st.wishes = (await api('/api/wishes')) || []; renderWishes(); renderGrid(); renderSlotPanel(); }
+async function loadLog() { st.log = (await api('/api/log')) || []; renderLog(); }
+async function refreshAll() {
+  const b = $('refreshBtn'); if (b.classList.contains('busy')) return;
+  b.classList.add('busy');
+  try {
+    await loadStatus();
+    await Promise.all([loadGrid(), loadBookings(), loadWishes(), loadLog()]);
+  } finally { b.classList.remove('busy'); }
+}
+
+function setMachine(m) {
+  if (m === st.machine) return;
+  st.machine = m; localStorage.machine = m;
+  renderHeader(); renderGrid(); renderSlotPanel();
+  if (!Object.keys(st.grid[m]).length) loadGrid(m);
+}
+document.querySelectorAll('[data-m]').forEach((b) => b.onclick = () => setMachine(b.dataset.m));
+$('refreshBtn').onclick = refreshAll;
+
+/* ---------- preferences ---------- */
+const PREF_GROUPS = [
+  { id: 'Laundry account', icon: 'user' },
+  { id: 'Booking window', icon: 'cal' },
+  { id: 'Bot timing', icon: 'clock' },
+  { id: 'Notifications', icon: 'bell' },
+  { id: 'This page', icon: 'shield' },
+  { id: 'System', icon: 'server' },
+];
+const P = { data: null, group: 'Laundry account', edits: {}, resets: new Set(), errors: {} };
+const prefDirty = () => Object.keys(P.edits).length + P.resets.size;
+const touchesSecret = () => P.data.settings.some((x) => x.kind === 'secret' && (x.key in P.edits || P.resets.has(x.key)));
+
+async function openPrefs(group) {
+  try { [P.data, st.status] = await Promise.all([api('/api/settings'), api('/api/status')]); } catch (e) { report(e.message, 'bad'); return; }
+  P.edits = {}; P.resets = new Set(); P.errors = {}; if (group) P.group = group;
+  $('prefs').hidden = false; renderPrefs();
+  setTimeout(() => $('prefsBody').querySelector('input')?.focus(), 30);
+}
+function closePrefs(force) {
+  if (!force && prefDirty()) {
+    const b = $('prefsClose');
+    if (!b.classList.contains('armed')) { armed(b, () => closePrefs(true)); report('Unsaved changes — click × again to discard them', 'bad'); return; }
+  }
+  $('prefs').hidden = true; $('prefsCur').value = '';
+}
+function renderPrefs() {
+  const nav = $('prefsNav'); nav.replaceChildren();
+  PREF_GROUPS.forEach((g) => {
+    const b = el('button', g.id === P.group ? 'active' : '', `${icon(g.icon, 13)}${esc(g.id)}`);
+    if (P.data.settings.some((x) => x.group === g.id && (x.key in P.edits || P.resets.has(x.key)))) b.innerHTML += '<i class="dot" title="Unsaved changes"></i>';
+    if (P.data.settings.some((x) => x.group === g.id && P.errors[x.key])) b.innerHTML += '<i class="dot" style="background:var(--red)" title="Needs fixing"></i>';
+    b.onclick = () => { P.group = g.id; renderPrefs(); };
+    nav.append(b);
+  });
+  const body = $('prefsBody'); body.replaceChildren(el('h3', '', esc(P.group)));
+  if (P.group === 'System') renderSystem(body);
+  else P.data.settings.filter((x) => x.group === P.group).forEach((x) => body.append(prefRow(x)));
+  if (P.group === 'Laundry account') body.insertBefore(accountCard(), body.children[1]);
+  if (P.group === 'Laundry account') {
+    const b = el('button', 'bw', 'Test login'); b.style.alignSelf = 'flex-start';
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = 'Testing…';
+      try {
+        const r = await api('/api/settings/test-login', { method: 'POST', body: JSON.stringify({ email: P.edits.LAUNDRY_EMAIL || '', password: P.edits.LAUNDRY_PASSWORD || '' }) });
+        report(r.note || 'Login works ✓', 'ok');
+      } catch (e) { report('Login failed: ' + e.message, 'bad'); }
+      b.disabled = false; b.textContent = 'Test login';
+    };
+    body.append(b, el('div', 'callout', 'The laundry site allows <b>one login at a time</b> per account. Testing (and the bot itself) logs that account out on any phone or browser.'));
+  }
+  if (P.group === 'This page') {
+    const b = el('button', 'bw', `${icon('shield', 12)}Log in another device`); b.style.alignSelf = 'flex-start';
+    const out = el('div', 'linkbox'); out.hidden = true;
+    b.onclick = async () => {
+      try {
+        const r = await api('/api/device-link', { method: 'POST' });
+        const f = el('input', 'field mono'); f.readOnly = true; f.value = r.url; f.onfocus = () => f.select();
+        const copy = el('button', 'bw', navigator.share ? 'Share' : 'Copy');
+        copy.onclick = async () => {
+          try { if (navigator.share) await navigator.share({ title: 'Laundry', url: r.url }); else { await navigator.clipboard.writeText(r.url); report('Link copied', 'ok'); } }
+          catch { f.focus(); }
+        };
+        out.replaceChildren(f, copy, el('small', '', `Open it on the other device within ${r.minutes} minutes. It works once, then that device stays logged in like this one.`));
+        out.hidden = false; f.focus();
+      } catch (e) { report(e.message, 'bad'); }
+    };
+    const lo = el('form', ''); lo.method = 'post'; lo.action = '/logout'; lo.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:10px';
+    lo.append(el('button', 'bw', `${icon('logout', 12)}Log out this device`), el('small', '', 'Only this browser. The bot keeps running and other devices stay logged in.'));
+    lo.lastChild.style.cssText = 'color:var(--muted);font-size:10.5px';
+    body.append(b, out, el('div', 'callout', 'Each device stays logged in for as long as it opens this page at least every <b>90 days</b>. Changing the page password logs every device out.'), lo);
+  }
+  if (P.group === 'Notifications') {
+    const row = el('div', 'row'); row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+    const gen = el('button', 'bw', 'New random topic');
+    gen.onclick = () => {
+      const r = crypto.getRandomValues(new Uint8Array(9)); const id = [...r].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+      edit('NTFY_URL', `https://ntfy.sh/laundry-${id}`); renderPrefs();
+    };
+    const test = el('button', 'bw', `${icon('bell', 12)}Send test notification`);
+    test.onclick = async () => {
+      test.disabled = true;
+      try { await api('/api/settings/test-ntfy', { method: 'POST', body: JSON.stringify({ url: P.edits.NTFY_URL || '', token: P.edits.NTFY_TOKEN || '' }) }); report('Sent — check your phone', 'ok'); }
+      catch (e) { report('Couldn\'t send: ' + e.message, 'bad'); }
+      test.disabled = false;
+    };
+    row.append(gen, test); body.append(row);
+    const topic = (P.edits.NTFY_URL ?? P.data.settings.find((x) => x.key === 'NTFY_URL').value) || '';
+    let u = null; try { u = new URL(topic); } catch { /* still being typed */ }
+    body.append(el('div', 'callout', u && u.pathname.length > 1
+      ? `On your phone: install <b>ntfy</b> (App Store / Play Store), tap <b>+</b>, and subscribe to <b>${esc(u.pathname.slice(1))}</b>${u.origin === 'https://ntfy.sh' ? '' : ` on server <b>${esc(u.origin)}</b>`}. You'll get a push when the bot books something, loses a race, or can't log in.`
+      : 'Get a push on your phone when the bot books a slot, loses a race, or can\'t log in. Click <b>New random topic</b>, save, then subscribe to it in the free <b>ntfy</b> app.'));
+  }
+  renderPrefsFoot();
+}
+function accountCard() {
+  const a = st.status?.account || {}, ago = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  let cls, head, sub;
+  if (st.status?.demo) [cls, head, sub] = ['ok', 'Demo mode', 'The bot talks to a built-in fake laundry site, so no account is needed and these fields stay empty.'];
+  else if (!a.hasLogin) [cls, head, sub] = ['off', 'No laundry account yet', 'Enter the email and password you use on the DUWO laundry site, then Save.'];
+  else if (a.error) [cls, head, sub] = ['bad', `Can't log in as ${esc(a.email)}`, esc(a.error)];
+  else if (a.loggedIn) [cls, head, sub] = ['ok', `Logged in as ${esc(a.email)}`, a.lastLogin && !a.lastLogin.startsWith('0001') ? `Since ${ago(a.lastLogin)}.` : 'Session active.'];
+  else [cls, head, sub] = ['idle', `Account saved: ${esc(a.email)}`, 'The bot logs in only when it has work to do, so your phone stays logged in the rest of the time.'];
+  const c = el('div', 'acct ' + cls, `<i></i><div><b>${head}</b><small>${sub}</small></div>`);
+  const hint = el('small', 'acct-hint', 'Saved passwords are never shown again. The empty password field means <i>keep the saved one</i>; type only to change it.');
+  const wrap = el('div', ''); wrap.append(c); if (a.hasLogin && !st.status?.demo) wrap.append(hint);
+  return wrap;
+}
+function renderSystem(body) {
+  body.append(el('div', 'callout', 'These can only be set in <b>.env</b> / docker-compose, because the app needs them before it starts.'));
+  P.data.system.forEach((x) => body.append(el('div', 'sysrow', `<b>${esc(x.key)}</b><span>${esc(x.value || '—')}<small>${esc(x.help)}</small></span>`)));
+}
+function edit(key, value) {
+  const x = P.data.settings.find((s) => s.key === key);
+  P.resets.delete(key); delete P.errors[key];
+  if (x.kind === 'secret' ? value === '' : value === x.value) delete P.edits[key]; else P.edits[key] = value;
+}
+function prefRow(x) {
+  const row = el('div', 'pref'), id = 'pref-' + x.key;
+  const dirty = x.key in P.edits || P.resets.has(x.key);
+  if (dirty) row.classList.add('dirty');
+  if (P.errors[x.key]) row.classList.add('bad');
+  row.append(el('label', '', esc(x.label))); row.lastChild.htmlFor = id;
+  const ctl = el('div', 'ctl');
+  const inp = el('input', 'field' + (['duration', 'time', 'int', 'url', 'money'].includes(x.kind) ? ' mono' : '')); inp.id = id;
+  if (x.kind === 'secret') {
+    inp.type = 'password'; inp.autocomplete = 'new-password';
+    inp.placeholder = P.resets.has(x.key) ? 'will use .env value' : x.isSet ? '•••••••• saved — type to replace' : 'not set';
+    inp.value = P.edits[x.key] || '';
+    const eye = el('button', 'bw sq', '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>');
+    eye.title = 'Show'; eye.type = 'button'; eye.onclick = () => { inp.type = inp.type === 'password' ? 'text' : 'password'; inp.focus(); };
+    ctl.append(inp, eye);
+  } else {
+    inp.type = x.kind === 'int' ? 'number' : x.kind === 'url' ? 'url' : x.kind === 'text' && x.key.includes('EMAIL') ? 'email' : 'text';
+    if (x.kind === 'int') { inp.min = x.min; inp.max = x.max; }
+    inp.value = P.resets.has(x.key) ? '' : (P.edits[x.key] ?? x.value);
+    inp.placeholder = P.resets.has(x.key) ? 'will use ' + (x.envSet ? '.env value' : 'default ' + x.default) : x.default || 'not set';
+    inp.spellcheck = false; inp.autocapitalize = 'off';
+    if (x.kind === 'zone') inp.setAttribute('list', 'zones');
+    ctl.append(inp);
+    if (x.unit) ctl.append(el('span', 'note', esc(x.unit)));
+  }
+  inp.oninput = () => { edit(x.key, inp.value); row.classList.toggle('dirty', x.key in P.edits); row.classList.remove('bad'); row.querySelector('.err')?.remove(); renderPrefsFoot(); markNav(); };
+  row.append(ctl);
+  // reset to .env / default when the value was changed in the app
+  const rs = el('button', 'bw sq', icon('reset', 12)); rs.type = 'button';
+  rs.title = x.envSet ? 'Use the .env value again' : `Back to default${x.default ? ' (' + x.default + ')' : ''}`;
+  if (x.source === 'app' && !P.resets.has(x.key)) rs.onclick = () => { delete P.edits[x.key]; P.resets.add(x.key); renderPrefs(); };
+  else if (dirty) { rs.title = 'Undo this change'; rs.onclick = () => { delete P.edits[x.key]; P.resets.delete(x.key); delete P.errors[x.key]; renderPrefs(); }; }
+  else { rs.disabled = true; rs.style.visibility = 'hidden'; }
+  row.append(rs);
+  if (P.errors[x.key]) row.append(el('div', 'err', esc(P.errors[x.key])));
+  const src = { app: 'changed here', env: 'from .env', default: 'default' }[x.source];
+  row.append(el('div', 'help', esc(x.help)));
+  row.append(el('div', 'meta', `<span class="src ${x.source}">${src}</span>${x.kind === 'duration' ? '<span>e.g. 150ms · 2s · 10m · 1h</span>' : ''}`));
+  return row;
+}
+function markNav() {
+  const active = P.group; const keep = $('prefsNav').scrollLeft;
+  const nav = $('prefsNav');
+  [...nav.children].forEach((b, i) => {
+    const g = PREF_GROUPS[i].id;
+    const d = P.data.settings.some((x) => x.group === g && (x.key in P.edits || P.resets.has(x.key)));
+    const dot = b.querySelector('.dot:not([style])');
+    if (d && !dot) b.insertAdjacentHTML('beforeend', '<i class="dot" title="Unsaved changes"></i>'); else if (!d && dot) dot.remove();
+  });
+  nav.scrollLeft = keep; void active;
+}
+function renderPrefsFoot(msg, kind) {
+  const n = prefDirty();
+  const st = $('prefsState');
+  st.className = 'state ' + (kind || (n ? 'dirty' : ''));
+  st.textContent = msg || (n ? `${n} unsaved change${n === 1 ? '' : 's'}` : 'No changes · changes apply right away when saved');
+  $('prefsSave').disabled = !n; $('prefsRevert').disabled = !n;
+  $('prefsCur').hidden = !(n && touchesSecret());
+}
+async function savePrefs() {
+  if (!prefDirty()) return;
+  const body = { set: P.edits, reset: [...P.resets], currentPassword: $('prefsCur').value };
+  $('prefsSave').disabled = true; renderPrefsFoot('Saving…');
+  try {
+    const r = await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { location.href = '/login'; return; }
+    if (!r.ok) {
+      P.errors = j.fields || {};
+      const firstBad = P.data.settings.find((x) => P.errors[x.key]);
+      if (firstBad && firstBad.group !== P.group) P.group = firstBad.group;
+      renderPrefs(); renderPrefsFoot(j.error || 'Not saved', 'bad');
+      if (P.errors.currentPassword) $('prefsCur').focus();
+      return;
+    }
+    const n = prefDirty();
+    P.data = j; P.edits = {}; P.resets = new Set(); P.errors = {}; $('prefsCur').value = '';
+    renderPrefs(); renderPrefsFoot(`Saved ${n} change${n === 1 ? '' : 's'} ✓ — already in effect`, 'ok');
+    report('Preferences saved', 'ok');
+    loadStatus().then(() => { renderGrid(); loadGrid(); loadLog(); });
+  } catch (e) { renderPrefsFoot(e.message, 'bad'); }
+}
+$('prefsBtn').onclick = () => openPrefs();
+$('prefsClose').onclick = () => closePrefs();
+$('prefsRevert').onclick = () => { P.edits = {}; P.resets = new Set(); P.errors = {}; renderPrefs(); };
+$('prefsSave').onclick = savePrefs;
+$('prefs').addEventListener('mousedown', (e) => { if (e.target === $('prefs')) closePrefs(); });
+$('prefs').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.stopPropagation(); closePrefs(); }
+  if (e.key === 's' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); savePrefs(); }
+  if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); savePrefs(); }
+});
+document.body.insertAdjacentHTML('beforeend', '<datalist id="zones">' +
+  ['Europe/Amsterdam', 'Europe/Brussels', 'Europe/Berlin', 'Europe/London', 'Europe/Paris', 'UTC'].map((z) => `<option value="${z}">`).join('') + '</datalist>');
+
+/* ---------- access code ---------- */
+let wakeLock = null;
+async function openQR(refetch) {
+  $('qr').hidden = false; $('qrClose').focus();
+  if (refetch) $('qrCode').innerHTML = '<div class="sheet-msg">Reading from the laundry site…</div>';
+  try {
+    const r = await api(refetch ? '/api/access/refresh' : '/api/access', refetch ? { method: 'POST' } : {});
+    $('qrCode').innerHTML = r.svg;
+    $('qrFetched').textContent = 'Read from the site ' + new Date(r.fetched).toLocaleDateString([], { day: 'numeric', month: 'short' });
+  } catch (e) { $('qrCode').innerHTML = `<div class="sheet-msg">Couldn't get the code: ${esc(e.message)}</div>`; }
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* keep the screen on if the browser allows */ }
+}
+function closeQR() { $('qr').hidden = true; wakeLock?.release(); wakeLock = null; }
+$('qrBtn').onclick = () => openQR(false);
+$('qrClose').onclick = closeQR;
+$('qrRefetch').onclick = (e) => { e.preventDefault(); openQR(true); };
+$('qr').addEventListener('mousedown', (e) => { if (e.target === $('qr')) closeQR(); });
+$('qr').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeQR(); } });
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown', (e) => {
+  if (!$('prefs').hidden || !$('qr').hidden || e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === ',') { openPrefs(); return; }
+  if (k === 'w' || k === 'W') setMachine('washer');
+  else if (k === 'd' || k === 'D') setMachine('dryer');
+  else if (k === 'r' || k === 'R') refreshAll();
+  else if (k === 'q' || k === 'Q') openQR(false);
+  else if (k === 'Escape') select(null);
+  else if (k === 'Enter' && primaryAction && !e.target.closest('button:not(.cell)')) { e.preventDefault(); primaryAction(); }
+  else if (k.startsWith('Arrow')) {
+    e.preventDefault();
+    const cols = columns();
+    let ci = st.sel ? cols.indexOf(st.sel.date) : 0, h = st.sel ? st.sel.hour : new Date().getHours();
+    if (k === 'ArrowUp') h = Math.max(0, h - 1);
+    if (k === 'ArrowDown') h = Math.min(23, h + 1);
+    if (k === 'ArrowLeft') ci = Math.max(0, ci - 1);
+    if (k === 'ArrowRight') ci = Math.min(cols.length - 1, ci + 1);
+    select(cols[ci], h, true);
+  }
+});
+
+/* ---------- start ---------- */
+(async () => {
+  renderHeader(); renderSlotPanel(); report(hint());
+  try { await loadStatus(); } catch (e) { $('sheet').innerHTML = `<div class="sheet-msg">⚠ ${esc(e.message)}</div>`; return; }
+  renderGrid(); scrollToNow();
+  await Promise.all([loadWishes(), loadBookings(), loadLog(), loadGrid()]);
+  setInterval(renderStatusbar, 30000);
+  setInterval(async () => { if (document.hidden) return; await loadStatus(); loadGrid(); loadLog(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
+})();
+</script>
+</body>
+</html>
