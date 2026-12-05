@@ -234,15 +234,21 @@ svg { display: block; flex-shrink: 0; }
   .prefs-foot .cur { flex: 1; width: auto; }
 }
 
-/* phones: grid on top, panels below */
+/* phones: grid on top, panels below, in plain page flow. No flex sizing
+   here: with no fixed page height, iPhone Safari resolves "flex: 1" to zero
+   and the grid disappears (Chrome sizes it to its content instead). */
 @media (max-width: 760px) {
-  body { overflow: auto; height: auto; }
+  html, body { height: auto; }
+  body { display: block; overflow: visible; }
   .path, .wide-only { display: none; }
-  .editor { flex-direction: column; }
+  .editor, .area { display: block; }
+  .sheet { overflow: visible; } /* the page scrolls; day headers stick to the top of the screen */
   .handle { width: auto; height: 3px; }
-  .npanel { width: auto; }
-  .area { height: 62vh; }
-  .wk { grid-template-columns: 44px repeat(var(--days), minmax(72px, 1fr)); }
+  .npanel { width: auto; overflow: visible; }
+  .wk { grid-template-columns: 40px repeat(var(--days), minmax(0, 1fr)); min-width: 0; } /* share the screen width */
+  .wk > .colh { padding: 0 6px; min-width: 0; }
+  .colh .d, .colh .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wk > .colh:first-child > * { display: none; } /* "HOUR" doesn't fit; the times say it */
   .balance { margin-left: auto; } /* the path that pushes buttons right is hidden here */
 }
 /* narrow phones (iPhone is 375–430 px wide): keep the header inside the screen */
