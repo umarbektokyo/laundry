@@ -129,6 +129,9 @@ func (s *Server) slots(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, err)
 		return
 	}
+	if slots == nil {
+		slots = []Slot{} // e.g. late in the day, when no hour is left
+	}
 	writeJSON(w, map[string]any{"open": true, "slots": slots})
 }
 

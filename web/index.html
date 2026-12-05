@@ -728,7 +728,7 @@ async function loadStatus() {
 }
 async function loadDay(machine, iso) {
   if (isLocked(iso)) return;
-  try { st.grid[machine][iso] = await api(`/api/slots?machine=${machine}&date=${iso}`); }
+  try { const r = await api(`/api/slots?machine=${machine}&date=${iso}`); r.slots = r.slots || []; st.grid[machine][iso] = r; }
   catch (e) { st.grid[machine][iso] = { error: e.message }; }
   if (machine === st.machine) { renderGrid(); renderSlotPanel(); }
 }
