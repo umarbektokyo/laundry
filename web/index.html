@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#303030">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/favicon-192.png">
@@ -19,9 +19,14 @@
   --sunken: inset 0 1px 3px rgba(0,0,0,.4);
   --h: 22px; /* control height; raised on touch screens (Fitts) */
 }
-@media (pointer: coarse) { :root { --h: 34px; } }
+@media (pointer: coarse) {
+  :root { --h: 34px; }
+  input, select, textarea { font-size: 16px !important; } /* below 16px iPhone Safari zooms in on focus */
+}
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, a, .cell { touch-action: manipulation; -webkit-tap-highlight-color: transparent; } /* no double-tap zoom on iPhone */
 body { display: flex; flex-direction: column; overflow: hidden; background: var(--window); color: var(--text);
   font: 12px/1.35 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
 ::selection { background: #4772b3; }
@@ -53,7 +58,7 @@ svg { display: block; flex-shrink: 0; }
 .seg.fill .bw { flex: 1; padding: 0 2px; }
 
 /* header + status bar */
-.header { display: flex; align-items: center; gap: 6px; height: calc(var(--h) + 8px); padding: 0 6px; background: var(--region); border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.header { display: flex; align-items: center; gap: 6px; height: calc(var(--h) + 8px); padding: 0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left)); min-width: 0; overflow: hidden; background: var(--region); border-bottom: 1px solid var(--line); flex-shrink: 0; }
 .sep { width: 1px; height: 14px; background: #444; margin: 0 2px; flex-shrink: 0; }
 .title { display: flex; align-items: center; gap: 6px; font-weight: 500; color: #ddd; padding: 0 4px; }
 .title svg { color: var(--value); }
@@ -67,7 +72,7 @@ svg { display: block; flex-shrink: 0; }
 .balance:hover { box-shadow: var(--sunken), 0 0 0 1px #444; }
 .warn { display: flex; gap: 6px; align-items: flex-start; padding: 6px 8px; border-radius: 5px; background: #3d3221; color: var(--amber); font-size: 11px; }
 .warn.bad { background: #3a1e1a; color: #e06a5c; }
-.statusbar { display: flex; align-items: center; gap: 8px; min-height: 22px; padding: 0 8px; background: #2b2b2b; border-top: 1px solid var(--line); flex-shrink: 0; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.statusbar { display: flex; align-items: center; gap: 8px; min-height: 22px; padding: 0 8px env(safe-area-inset-bottom); background: #2b2b2b; border-top: 1px solid var(--line); flex-shrink: 0; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
 .statusbar .msg { flex: 1; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
 .statusbar .msg.ok { color: var(--green); } .statusbar .msg.bad { color: #e06a5c; }
 .statusbar a { color: var(--value); cursor: pointer; text-decoration: underline; }
@@ -238,6 +243,14 @@ svg { display: block; flex-shrink: 0; }
   .npanel { width: auto; }
   .area { height: 62vh; }
   .wk { grid-template-columns: 44px repeat(var(--days), minmax(72px, 1fr)); }
+  .balance { margin-left: auto; } /* the path that pushes buttons right is hidden here */
+}
+/* narrow phones (iPhone is 375–430 px wide): keep the header inside the screen */
+@media (max-width: 480px) {
+  .tname, .header .sep, .balance small { display: none; }
+  .header { gap: 4px; }
+  .seg .bw { padding: 0 8px; }
+  .balance { padding: 0 7px; }
 }
 .acct { display: flex; gap: 9px; align-items: flex-start; padding: 8px 10px; border-radius: 6px; background: #2b2b2b; box-shadow: 0 0 0 1px #3d3d3d; }
 .acct > i { flex: none; width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; background: #777; }
@@ -283,7 +296,7 @@ svg { display: block; flex-shrink: 0; }
 </svg>
 
 <header class="header">
-  <div class="title"><svg width="16" height="16"><use href="#i-washer"/></svg>Laundry</div>
+  <div class="title"><svg width="16" height="16"><use href="#i-washer"/></svg><span class="tname">Laundry</span></div>
   <div class="sep"></div>
   <div class="seg" role="radiogroup" aria-label="Machine">
     <button class="bw" data-m="washer" title="Washing machines (W)"><svg width="14" height="14"><use href="#i-washer"/></svg>Washer</button>

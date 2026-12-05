@@ -13,7 +13,8 @@
 <style>
 :root { --window: #232323; --field: #1e1e1e; --text: #e6e6e6; --muted: #888; --faint: #555; --blue: #4b76c2; --value: #7ab0e0; --red: #c44235;
   --sunken: inset 0 1px 3px rgba(0,0,0,.4); --h: 28px; }
-@media (pointer: coarse) { :root { --h: 40px; } }
+@media (pointer: coarse) { :root { --h: 40px; } .pw input { font-size: 16px; } } /* no zoom-on-focus on iPhone */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
 body { display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--window); color: var(--text);
