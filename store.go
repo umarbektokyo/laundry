@@ -44,6 +44,15 @@ type state struct {
 	Bookings   []Booking       `json:"bookings"`           // last known upcoming bookings (for reminders)
 	Reminded   map[string]bool `json:"reminded,omitempty"` // booking IDs already reminded about
 	LowAlerted bool            `json:"lowAlerted"`         // low-balance push sent; reset when it rises again
+
+	Seen map[string]Seen `json:"seen,omitempty"` // "her:visit", "you:fish-open", … → how often and when
+}
+
+// Seen counts something: how many times, first and last time.
+type Seen struct {
+	Count int       `json:"count"`
+	First time.Time `json:"first"`
+	Last  time.Time `json:"last"`
 }
 
 type AccessCode struct {
@@ -266,4 +275,32 @@ func (st *Store) LowBalance(cents, threshold int) bool {
 	st.s.LowAlerted = low
 	st.save()
 	return low
+}
+
+// Count records one more of key ("her:visit", "her:fish-win", …).
+func (st *Store) Count(key string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.s.Seen == nil {
+		st.s.Seen = map[string]Seen{}
+	}
+	now := time.Now()
+	c := st.s.Seen[key]
+	if c.Count == 0 {
+		c.First = now
+	}
+	c.Count++
+	c.Last = now
+	st.s.Seen[key] = c
+	st.save()
+}
+
+func (st *Store) SeenAll() map[string]Seen {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	out := map[string]Seen{}
+	for k, v := range st.s.Seen {
+		out[k] = v
+	}
+	return out
 }

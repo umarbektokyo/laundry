@@ -32,7 +32,12 @@ var errLoggedOut = errors.New("logged out")
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { serveFile(w, "web/index.html") })
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		s.st.Count(side(r) + ":visit")
+		serveFile(w, "web/index.html")
+	})
+	mux.HandleFunc("POST /api/fish/{event}", s.fishEvent)
+	mux.HandleFunc("GET /api/visits", s.visits)
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
@@ -306,4 +311,39 @@ func (s *Server) winNote(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, map[string]string{"note": note})
+}
+
+// side tells the two people apart by device: the owner uses Apple devices,
+// she uses Android and Windows. Just a label for counting visits.
+func side(r *http.Request) string {
+	ua := r.UserAgent()
+	switch {
+	case strings.Contains(ua, "Android"), strings.Contains(ua, "Windows"):
+		return "her"
+	case strings.Contains(ua, "iPhone"), strings.Contains(ua, "iPad"), strings.Contains(ua, "Macintosh"):
+		return "you"
+	}
+	return "other"
+}
+
+// fishEvent records that the hidden game was opened or won.
+func (s *Server) fishEvent(w http.ResponseWriter, r *http.Request) {
+	switch ev := r.PathValue("event"); ev {
+	case "open", "win":
+		s.st.Count(side(r) + ":fish-" + ev)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// visits shows the counts, but only on the owner's (Apple) devices; to anyone
+// else it doesn't exist.
+func (s *Server) visits(w http.ResponseWriter, r *http.Request) {
+	if side(r) != "you" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, s.st.SeenAll())
 }

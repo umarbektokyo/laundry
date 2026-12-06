@@ -71,7 +71,7 @@ Reminders cover bookings the bot made and any it saw while this page was open. A
 ## Data and backups
 
 Everything lives in the `laundry-data` volume (`./data` when run without Docker):
-- `state.json`: rules, which days are already booked, the activity log, known bookings (for reminders), and the machine access code. Anyone with the code can open the laundry room as you.
+- `state.json`: rules, which days are already booked, the activity log, known bookings (for reminders), the machine access code, and simple visit counts per device type (shown under Preferences › This page on Apple devices only). Anyone with the code can open the laundry room as you.
 - `settings.json`: settings changed in the page, including passwords in plain text, so keep the volume private.
 
 `.env` and `data/` are git-ignored and docker-ignored.

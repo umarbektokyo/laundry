@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"testing"
 	"time"
 )
@@ -90,5 +91,22 @@ func TestWinNotes(t *testing.T) {
 	}
 	if len(splitNotes("")) != 0 {
 		t.Error("empty should give no notes")
+	}
+}
+
+func TestSide(t *testing.T) {
+	cases := map[string]string{
+		"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36":                   "her",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36":                         "her",
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari": "you",
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15":             "you",
+		"curl/8.7.1": "other",
+	}
+	for ua, want := range cases {
+		r, _ := http.NewRequest("GET", "/", nil)
+		r.Header.Set("User-Agent", ua)
+		if got := side(r); got != want {
+			t.Errorf("%.30s…: %s, want %s", ua, got, want)
+		}
 	}
 }
