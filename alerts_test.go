@@ -80,12 +80,15 @@ func TestMoneySetting(t *testing.T) {
 	}
 }
 
-func TestWinNotesSetting(t *testing.T) {
-	sp, _ := specFor("WIN_NOTES")
-	if _, err := sp.validate(""); err != nil {
-		t.Errorf("empty should be allowed (= no note): %v", err)
+func TestWinNotes(t *testing.T) {
+	if _, ok := specFor("WIN_NOTES"); ok {
+		t.Error("WIN_NOTES must not be in Preferences (it's a surprise)")
 	}
-	if v, err := sp.validate("  ты моя любимая рыбка) | second  "); err != nil || v != "ты моя любимая рыбка) | second" {
-		t.Errorf("got %q, %v", v, err)
+	got := splitNotes("  ты моя любимая рыбка) | second |  ")
+	if len(got) != 2 || got[0] != "ты моя любимая рыбка)" || got[1] != "second" {
+		t.Errorf("split: %q", got)
+	}
+	if len(splitNotes("")) != 0 {
+		t.Error("empty should give no notes")
 	}
 }

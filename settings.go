@@ -79,8 +79,6 @@ var settingSpecs = []settingSpec{
 
 	{Key: "UI_PASSWORD", Label: "Page password", Group: "This page", Kind: kSecret,
 		Help: "Password for this page. Changing it logs out every other device."},
-	{Key: "WIN_NOTES", Label: "Win notes", Group: "This page", Kind: kText, Default: "ты моя любимая рыбка)",
-		Help: "Shown with hearts when you win the hidden fish game (tap the washer icon at the top left). Several? Separate them with | and one is picked at random. Empty = none."},
 }
 
 // System values that can only be set in .env / docker-compose (shown read-only).
@@ -105,11 +103,8 @@ func (sp settingSpec) validate(v string) (string, error) {
 	v = strings.TrimSpace(v)
 	switch sp.Kind {
 	case kText:
-		if v == "" && sp.Key != "WIN_NOTES" {
+		if v == "" {
 			return "", fmt.Errorf("can't be empty")
-		}
-		if len([]rune(v)) > 1000 {
-			return "", fmt.Errorf("keep it under 1000 characters")
 		}
 	case kSecret:
 		if v == "" && sp.Key != "NTFY_TOKEN" {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"math/rand/v2"
 	"mime"
 	"net/http"
 	"slices"
@@ -45,6 +46,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/wishes", s.addWish)
 	mux.HandleFunc("POST /api/wishes/{id}/toggle", s.toggleWish)
 	mux.HandleFunc("DELETE /api/wishes/{id}", s.deleteWish)
+	mux.HandleFunc("GET /api/win-note", s.winNote)
 	mux.HandleFunc("GET /api/access", s.access)
 	mux.HandleFunc("POST /api/access/refresh", s.access)
 	mux.HandleFunc("GET /api/log", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.st.LogEntries()) })
@@ -106,8 +108,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"now": now, "nextOpen": open, "nextOpenDay": target.Format("2006-01-02"),
 		"days": days, "machines": ms, "sniping": s.sched.sniping.Load(), "demo": s.demo, "ntfy": s.notify.Enabled(),
-		"account":  s.client.State(),
-		"winNotes": s.winNotes(),
+		"account": s.client.State(),
 	})
 }
 
@@ -282,9 +283,12 @@ func (s *Server) access(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"svg": q.SVG(), "fetched": ac.Fetched})
 }
 
-// winNotes splits WIN_NOTES on "|" into the notes the fish game picks from.
-func (s *Server) winNotes() []string {
-	v, _ := s.settings.Get("WIN_NOTES")
+// The fish game's win notes live only in .env (WIN_NOTES, several separated
+// by "|"): they are a surprise, so they're not in Preferences, and the page
+// only gets one when the game is won.
+const defaultWinNotes = "ты моя любимая рыбка)"
+
+func splitNotes(v string) []string {
 	notes := []string{}
 	for _, n := range strings.Split(v, "|") {
 		if n = strings.TrimSpace(n); n != "" {
@@ -292,4 +296,14 @@ func (s *Server) winNotes() []string {
 		}
 	}
 	return notes
+}
+
+func (s *Server) winNote(w http.ResponseWriter, r *http.Request) {
+	notes := splitNotes(env("WIN_NOTES", defaultWinNotes))
+	note := ""
+	if len(notes) > 0 {
+		note = notes[rand.IntN(len(notes))]
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, map[string]string{"note": note})
 }

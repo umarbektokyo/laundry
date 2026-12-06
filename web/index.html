@@ -1072,8 +1072,8 @@ document.addEventListener('keydown', (e) => {
    Found by tapping the washer icon (top left), or typing "fish".
    Drag / tap / arrow keys to swim. Eat bubbles, dodge the tumbling socks. */
 (() => {
-  // a win note (WIN_NOTES in .env / Preferences › This page; several separated by |) shows up at WIN_AT bubbles
-  let NOTES = [];
+  // a win note (WIN_NOTES, only in .env, several separated by |) shows up at WIN_AT bubbles.
+  // It's fetched only at that moment, so it stays a surprise until then.
   const WIN_AT = 10;
 
   const box = document.getElementById('fish'), cv = document.getElementById('fishCanvas'), ctx = cv.getContext('2d');
@@ -1124,7 +1124,7 @@ document.addEventListener('keydown', (e) => {
       if (Math.hypot(b.x - g.x, b.y - g.y) < b.r + fr) {
         g.score++;
         if (g.score % 5 === 0) addSock(); // more laundry as you go
-        if (g.score >= WIN_AT && !g.won && NOTES.length) { g.won = true; note.textContent = NOTES[Math.floor(Math.random() * NOTES.length)]; note.classList.add('on'); for (let i = 0; i < 14; i++) g.hearts.push({ x: cx + (Math.random() - .5) * R, y: cy + R * .6, v: 30 + Math.random() * 50, s: 10 + Math.random() * 10, life: 0 }); setTimeout(() => note.classList.remove('on'), 6000); }
+        if (g.score >= WIN_AT && !g.won) { g.won = true; win(); for (let i = 0; i < 14; i++) g.hearts.push({ x: cx + (Math.random() - .5) * R, y: cy + R * .6, v: 30 + Math.random() * 50, s: 10 + Math.random() * 10, life: 0 }); }
         return false;
       }
       return b.life < 7 && Math.hypot(b.x - cx, b.y - cy) < R - b.r;
@@ -1143,6 +1143,13 @@ document.addEventListener('keydown', (e) => {
     g.hearts = g.hearts.filter((h) => h.life < 4);
   }
 
+  function win() {
+    fetch('/api/win-note').then((r) => r.json()).then((r) => {
+      if (!r.note || box.hidden) return;
+      note.textContent = r.note; note.classList.add('on');
+      setTimeout(() => note.classList.remove('on'), 6000);
+    }).catch(() => {});
+  }
   function heart(x, y, s, a) {
     ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#ff8fab'; ctx.beginPath();
     ctx.moveTo(x, y + s * .3); ctx.bezierCurveTo(x, y, x - s * .5, y, x - s * .5, y + s * .3);
@@ -1192,7 +1199,6 @@ document.addEventListener('keydown', (e) => {
   function open() {
     if (!box.hidden) return;
     box.hidden = false; size(); reset(); last = 0; raf = requestAnimationFrame(loop);
-    fetch('/api/status').then((r) => r.json()).then((st) => { NOTES = st.winNotes || []; }).catch(() => {});
     setTimeout(() => document.getElementById('fishClose').focus(), 30);
   }
   function close() { box.hidden = true; cancelAnimationFrame(raf); note.classList.remove('on'); }
