@@ -79,7 +79,7 @@ var settingSpecs = []settingSpec{
 
 	{Key: "UI_PASSWORD", Label: "Page password", Group: "This page", Kind: kSecret,
 		Help: "Password for this page. Changing it logs out every other device."},
-	{Key: "WIN_NOTES", Label: "Win notes", Group: "This page", Kind: kText, Default: "ты моя любимая рыбка",
+	{Key: "WIN_NOTES", Label: "Win notes", Group: "This page", Kind: kText, Default: "ты моя любимая рыбка)",
 		Help: "Shown with hearts when you win the hidden fish game (tap the washer icon at the top left). Several? Separate them with | and one is picked at random. Empty = none."},
 }
 

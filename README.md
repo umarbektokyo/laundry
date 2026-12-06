@@ -55,7 +55,7 @@ You can set these in **Preferences** (stored in `data/settings.json`) or in `.en
 | `SNIPE_POLL` | `150ms` | pause between tries |
 | `WATCH_EVERY` | `10m` | how often to look for cancelled slots; `0` turns it off |
 | `NTFY_URL`, `NTFY_TOKEN` | – | ntfy topic URL (empty = no notifications) and an optional access token |
-| `WIN_NOTES` | `ты моя любимая рыбка` | note shown with hearts when you win the hidden fish game; several separated by `\|`, one picked at random; empty = none |
+| `WIN_NOTES` | `ты моя любимая рыбка)` | note shown with hearts when you win the hidden fish game; several separated by `\|`, one picked at random; empty = none |
 | `REMIND_BEFORE` | `15m` | push this long before a booking starts; `0` = off |
 | `LOW_BALANCE` | `4.00` | push once when the balance drops under this many euros; `0` = off |
 

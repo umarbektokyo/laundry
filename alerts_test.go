@@ -85,7 +85,7 @@ func TestWinNotesSetting(t *testing.T) {
 	if _, err := sp.validate(""); err != nil {
 		t.Errorf("empty should be allowed (= no note): %v", err)
 	}
-	if v, err := sp.validate("  ты моя любимая рыбка | second  "); err != nil || v != "ты моя любимая рыбка | second" {
+	if v, err := sp.validate("  ты моя любимая рыбка) | second  "); err != nil || v != "ты моя любимая рыбка) | second" {
 		t.Errorf("got %q, %v", v, err)
 	}
 }
