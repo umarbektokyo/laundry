@@ -272,6 +272,16 @@ svg { display: block; flex-shrink: 0; }
 .linkbox { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .linkbox .field { flex: 1; min-width: 200px; }
 .linkbox small { flex-basis: 100%; color: var(--muted); font-size: 10.5px; }
+
+/* hidden fish game */
+.fishbox { position: relative; width: min(560px, 100%); aspect-ratio: 1; max-height: 100%; background: #1b1b1b; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 32px rgba(0,0,0,.5), 0 0 0 1px var(--faint); touch-action: none; user-select: none; -webkit-user-select: none; }
+.fishbox canvas { display: block; width: 100%; height: 100%; }
+.fishbox .fx { position: absolute; top: 8px; right: 8px; }
+.fishhud { position: absolute; top: 10px; left: 12px; color: #bbb; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.fishhud b { color: var(--value); font-weight: 500; }
+.winnote { position: absolute; inset: auto 16px 18px; padding: 10px 14px; border-radius: 10px; background: rgba(35,35,35,.85); color: #ffd6e0; text-align: center; font-size: 14px; line-height: 1.4; pointer-events: none; opacity: 0; transform: translateY(8px); transition: opacity .6s, transform .6s; }
+.winnote.on { opacity: 1; transform: none; }
+@media (max-width: 600px) { #fish { padding: 0; } .fishbox { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; } }
 </style>
 </head>
 <body>
@@ -380,6 +390,15 @@ svg { display: block; flex-shrink: 0; }
   <div class="msg" id="msg">Ready</div>
   <div class="right"><span id="sbBot"></span><button class="sync" id="refreshBtn" title="Refresh now (R). It also refreshes every minute on its own."><svg width="11" height="11"><use href="#i-refresh"/></svg><span id="sbSync">sync</span></button></div>
 </footer>
+
+<div class="backdrop" id="fish" hidden>
+  <div class="fishbox" role="dialog" aria-modal="true" aria-label="Fish game">
+    <canvas id="fishCanvas"></canvas>
+    <div class="fishhud" id="fishHud"></div>
+    <div class="winnote" id="winNote"></div>
+    <button class="bw sq fx" id="fishClose" title="Close (Esc)"><svg width="12" height="12"><use href="#i-x"/></svg></button>
+  </div>
+</div>
 
 <div class="backdrop" id="qr" hidden>
   <div class="qrbox" role="dialog" aria-modal="true" aria-label="Access code">
@@ -1015,7 +1034,7 @@ $('qr').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPro
 
 /* ---------- keyboard ---------- */
 document.addEventListener('keydown', (e) => {
-  if (!$('prefs').hidden || !$('qr').hidden || e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!$('prefs').hidden || !$('qr').hidden || !$('fish').hidden || e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key;
   if (k === ',') { openPrefs(); return; }
   if (k === 'w' || k === 'W') setMachine('washer');
@@ -1047,5 +1066,161 @@ document.addEventListener('keydown', (e) => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
 })();
 </script>
+
+<script>
+/* ---------- hidden: a fish in the washing machine ----------
+   Found by tapping the washer icon (top left), or typing "fish".
+   Drag / tap / arrow keys to swim. Eat bubbles, dodge the tumbling socks. */
+(() => {
+  // a win note (WIN_NOTES in .env / Preferences › This page; several separated by |) shows up at WIN_AT bubbles
+  let NOTES = [];
+  const WIN_AT = 10;
+
+  const box = document.getElementById('fish'), cv = document.getElementById('fishCanvas'), ctx = cv.getContext('2d');
+  const hud = document.getElementById('fishHud'), note = document.getElementById('winNote');
+  const img = new Image(); img.src = '/icons/favicon-192.png';
+  let W, H, R, cx, cy, dpr, raf = 0, last = 0, g;
+
+  function size() {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    const r = cv.getBoundingClientRect(); W = r.width; H = r.height;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = W / 2; cy = H / 2; R = Math.min(W, H) / 2 - 14;
+  }
+  function reset() {
+    g = { x: cx, y: cy, vx: 0, vy: 0, face: -1, tx: null, ty: null, keys: {}, score: 0, lives: 3, hurt: 0, t: 0, spin: 0,
+      bubbles: [], socks: [], hearts: [], over: false, won: false, best: +localStorage.fishBest || 0 };
+    for (let i = 0; i < 3; i++) addSock();
+    note.classList.remove('on');
+  }
+  const SOCKS = ['#e8a0b4', '#9fc5e8', '#f6d58e', '#b6d7a8', '#c9a0e8'];
+  function addSock() {
+    g.socks.push({ a: Math.random() * 6.28, r: R * (0.35 + Math.random() * 0.5), w: (0.4 + Math.random() * 0.5) * (Math.random() < .5 ? 1 : -1),
+      rot: Math.random() * 6.28, c: SOCKS[g.socks.length % SOCKS.length] });
+  }
+  function addBubble() {
+    const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * R * 0.8;
+    g.bubbles.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, r: 6 + Math.random() * 6, life: 0 });
+  }
+
+  function step(dt) {
+    g.t += dt; g.spin += dt * 0.6;
+    if (g.over) return;
+    // steering: towards the finger / pointer, or by arrow keys
+    let ax = 0, ay = 0;
+    if (g.keys.ArrowLeft) ax -= 1; if (g.keys.ArrowRight) ax += 1; if (g.keys.ArrowUp) ay -= 1; if (g.keys.ArrowDown) ay += 1;
+    if (ax || ay) { g.tx = null; const l = Math.hypot(ax, ay); g.vx += ax / l * 900 * dt; g.vy += ay / l * 900 * dt; }
+    else if (g.tx != null) { const dx = g.tx - g.x, dy = g.ty - g.y, d = Math.hypot(dx, dy); if (d > 4) { g.vx += dx / d * Math.min(1100, d * 9) * dt; g.vy += dy / d * Math.min(1100, d * 9) * dt; } }
+    g.vx *= Math.pow(0.04, dt); g.vy *= Math.pow(0.04, dt);
+    g.x += g.vx * dt; g.y += g.vy * dt;
+    if (Math.abs(g.vx) > 8) g.face = g.vx > 0 ? 1 : -1;
+    // stay inside the drum
+    const fr = R * 0.09, dx = g.x - cx, dy = g.y - cy, d = Math.hypot(dx, dy), max = R - fr;
+    if (d > max) { g.x = cx + dx / d * max; g.y = cy + dy / d * max; g.vx *= -0.3; g.vy *= -0.3; }
+    // bubbles drift up and pop after a while
+    if (g.bubbles.length < 5 && Math.random() < dt * 2) addBubble();
+    for (const b of g.bubbles) { b.life += dt; b.y -= dt * 12; b.x += Math.sin(g.t * 2 + b.r) * dt * 8; }
+    g.bubbles = g.bubbles.filter((b) => {
+      if (Math.hypot(b.x - g.x, b.y - g.y) < b.r + fr) {
+        g.score++;
+        if (g.score % 5 === 0) addSock(); // more laundry as you go
+        if (g.score >= WIN_AT && !g.won && NOTES.length) { g.won = true; note.textContent = NOTES[Math.floor(Math.random() * NOTES.length)]; note.classList.add('on'); for (let i = 0; i < 14; i++) g.hearts.push({ x: cx + (Math.random() - .5) * R, y: cy + R * .6, v: 30 + Math.random() * 50, s: 10 + Math.random() * 10, life: 0 }); setTimeout(() => note.classList.remove('on'), 6000); }
+        return false;
+      }
+      return b.life < 7 && Math.hypot(b.x - cx, b.y - cy) < R - b.r;
+    });
+    // socks tumble around with the drum
+    g.hurt = Math.max(0, g.hurt - dt);
+    for (const k of g.socks) {
+      k.a += k.w * dt; k.rot += dt * 3;
+      const sx = cx + Math.cos(k.a) * k.r, sy = cy + Math.sin(k.a) * k.r;
+      if (!g.hurt && Math.hypot(sx - g.x, sy - g.y) < R * 0.07 + fr * 0.8) {
+        g.lives--; g.hurt = 1.2; navigator.vibrate?.(60);
+        if (g.lives <= 0) { g.over = true; if (g.score > g.best) { g.best = g.score; localStorage.fishBest = g.best; } }
+      }
+    }
+    for (const h of g.hearts) { h.life += dt; h.y -= h.v * dt; h.x += Math.sin(h.life * 3 + h.s) * dt * 20; }
+    g.hearts = g.hearts.filter((h) => h.life < 4);
+  }
+
+  function heart(x, y, s, a) {
+    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#ff8fab'; ctx.beginPath();
+    ctx.moveTo(x, y + s * .3); ctx.bezierCurveTo(x, y, x - s * .5, y, x - s * .5, y + s * .3);
+    ctx.bezierCurveTo(x - s * .5, y + s * .6, x, y + s * .8, x, y + s); ctx.bezierCurveTo(x, y + s * .8, x + s * .5, y + s * .6, x + s * .5, y + s * .3);
+    ctx.bezierCurveTo(x + s * .5, y, x, y, x, y + s * .3); ctx.fill(); ctx.restore();
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // the drum: door rim, water, turning holes
+    ctx.fillStyle = '#2a2a2a'; ctx.beginPath(); ctx.arc(cx, cy, R + 12, 0, 7); ctx.fill();
+    const water = ctx.createRadialGradient(cx, cy - R * .3, R * .1, cx, cy, R);
+    water.addColorStop(0, '#2f4f78'); water.addColorStop(1, '#1b2c45');
+    ctx.fillStyle = water; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,.05)';
+    for (let i = 0; i < 24; i++) { const a = g.spin + i * Math.PI / 12; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * R * .88, cy + Math.sin(a) * R * .88, 4, 0, 7); ctx.fill(); }
+    for (const b of g.bubbles) { ctx.strokeStyle = 'rgba(190,225,255,.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.arc(b.x - b.r * .35, b.y - b.r * .35, b.r * .22, 0, 7); ctx.fill(); }
+    for (const k of g.socks) {
+      const sx = cx + Math.cos(k.a) * k.r, sy = cy + Math.sin(k.a) * k.r, u = R * .07;
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(k.rot); ctx.fillStyle = k.c; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = k.c; ctx.lineWidth = u * .9; ctx.beginPath(); ctx.moveTo(-u * .2, -u * 1.1); ctx.lineTo(-u * .2, u * .3); ctx.lineTo(u * .8, u * .5); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = u * .2; ctx.beginPath(); ctx.moveTo(-u * .6, -u * .7); ctx.lineTo(u * .2, -u * .7); ctx.stroke();
+      ctx.restore();
+    }
+    // the fish (our logo), facing where it swims; blinks after a hit
+    if (!(g.hurt && Math.floor(g.t * 10) % 2) && img.complete) {
+      const s = R * .26; ctx.save(); ctx.translate(g.x, g.y); ctx.scale(g.face > 0 ? -1 : 1, 1); ctx.rotate(Math.max(-.4, Math.min(.4, g.vy / 600)) * (g.face > 0 ? -1 : 1));
+      ctx.drawImage(img, -s / 2, -s / 2, s, s); ctx.restore();
+    }
+    ctx.restore();
+    // glass reflection
+    ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(cx, cy, R * .93, 3.6, 4.5); ctx.stroke();
+    for (const h of g.hearts) heart(h.x, h.y, h.s, Math.max(0, 1 - h.life / 4));
+    if (g.over) {
+      ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#e6e6e6'; ctx.textAlign = 'center';
+      ctx.font = '600 20px Inter, system-ui, sans-serif'; ctx.fillText('Too many socks!', cx, cy - 10);
+      ctx.font = '13px Inter, system-ui, sans-serif'; ctx.fillStyle = '#aaa';
+      ctx.fillText(`${g.score} bubbles · best ${g.best}`, cx, cy + 14); ctx.fillText('Tap to swim again', cx, cy + 36);
+    }
+    hud.innerHTML = g.over ? '' : `<b>${g.score}</b> bubbles · ${'♥'.repeat(g.lives)}${'♡'.repeat(3 - g.lives)}${g.best ? ` · best ${g.best}` : ''}`;
+  }
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - (last || ts)) / 1000); last = ts;
+    step(dt); draw(); raf = requestAnimationFrame(loop);
+  }
+
+  function open() {
+    if (!box.hidden) return;
+    box.hidden = false; size(); reset(); last = 0; raf = requestAnimationFrame(loop);
+    fetch('/api/status').then((r) => r.json()).then((st) => { NOTES = st.winNotes || []; }).catch(() => {});
+    setTimeout(() => document.getElementById('fishClose').focus(), 30);
+  }
+  function close() { box.hidden = true; cancelAnimationFrame(raf); note.classList.remove('on'); }
+  window.openFish = open;
+
+  const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerdown', (e) => { if (g.over) { reset(); return; } [g.tx, g.ty] = at(e); cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') [g.tx, g.ty] = at(e); });
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    if (e.key.startsWith('Arrow')) { e.preventDefault(); g.keys[e.key] = true; }
+    if ((e.key === ' ' || e.key === 'Enter') && g.over) { e.preventDefault(); reset(); }
+  });
+  box.addEventListener('keyup', (e) => { g.keys[e.key] = false; });
+  document.getElementById('fishClose').onclick = close;
+  box.addEventListener('mousedown', (e) => { if (e.target === box) close(); });
+  addEventListener('resize', () => { if (!box.hidden) size(); });
+
+  // secret ways in: tap the washer icon, or type "fish"
+  document.querySelector('.title svg').addEventListener('click', open);
+  let typed = '';
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
+    typed = (typed + e.key.toLowerCase()).slice(-4);
+    if (typed === 'fish') { typed = ''; open(); }
+  });
+})();
+</script>
+
 </body>
 </html>

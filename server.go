@@ -106,7 +106,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"now": now, "nextOpen": open, "nextOpenDay": target.Format("2006-01-02"),
 		"days": days, "machines": ms, "sniping": s.sched.sniping.Load(), "demo": s.demo, "ntfy": s.notify.Enabled(),
-		"account": s.client.State(),
+		"account":  s.client.State(),
+		"winNotes": s.winNotes(),
 	})
 }
 
@@ -279,4 +280,16 @@ func (s *Server) access(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, map[string]any{"svg": q.SVG(), "fetched": ac.Fetched})
+}
+
+// winNotes splits WIN_NOTES on "|" into the notes the fish game picks from.
+func (s *Server) winNotes() []string {
+	v, _ := s.settings.Get("WIN_NOTES")
+	notes := []string{}
+	for _, n := range strings.Split(v, "|") {
+		if n = strings.TrimSpace(n); n != "" {
+			notes = append(notes, n)
+		}
+	}
+	return notes
 }
